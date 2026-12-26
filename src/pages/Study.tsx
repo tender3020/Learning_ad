@@ -145,7 +145,7 @@ export default function Study() {
     { enabled: !!store.currentPlanId }
   );
   const dbOutline = outlineData?.outline || [];
-  const planLearningType = (outlineData?.learningType as any) || "abstract_logic";
+  const planLearningType = (outlineData?.learningType as LearningType) || "abstract_logic";
   const { data: existingContent } = trpc.content.getContent.useQuery(
     { planId: store.currentPlanId || 0, dayNumber: store.currentDay },
     { enabled: !!store.currentPlanId }
@@ -346,13 +346,13 @@ export default function Study() {
             learningObjective: prevDayItem.learningObjective ?? undefined,
           }
         : undefined,
-      learningType: (planLearningType as LearningType) || "abstract_logic",
+      learningType: planLearningType,
       skillLevel: assessmentResult?.skillLevel || "l1",
     });
 
     // 获取 skillLevel 和 learningType（未评估默认零基础 l1）
     const skillLevel = assessmentResult?.skillLevel || "l1";
-    const learningType = planLearningType || "abstract_logic";
+    const learningType = planLearningType;
 
     let fullText = "";
     await aiService.streamContent(prompt, learningType, skillLevel, {
@@ -365,7 +365,7 @@ export default function Study() {
             planId: store.currentPlanId!, outlineId: todayItem.dayNumber,
             dayNumber: store.currentDay, markdownContent: text,
           });
-        } catch (e: any) { console.error("保存失败:", e.message); }
+        } catch (e) { console.error("保存失败:", e); }
       },
       onError: (err) => {
         setIsStreaming(false); setIsLoading(false);

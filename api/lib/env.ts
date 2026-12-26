@@ -32,5 +32,4 @@ export const env = {
   dashscopeImageSize: process.env.DASHSCOPE_IMAGE_SIZE ?? "1536*1024",
   dashscopeVisionModel: process.env.DASHSCOPE_VISION_MODEL ?? "qwen-vl-plus",
   imageValidationEnabled: process.env.IMAGE_VALIDATION_ENABLED !== "false",
-  mermaidRenderTimeoutMs: parseInt(process.env.MERMAID_RENDER_TIMEOUT_MS ?? "30000", 10),
 };

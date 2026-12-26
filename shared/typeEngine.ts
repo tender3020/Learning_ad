@@ -37,6 +37,8 @@ export const TYPE_NAMES: Record<LearningType, string> = {
   practical: "实践技艺型",
 };
 
+export const LEARNING_TYPES = Object.keys(TYPE_NAMES) as LearningType[];
+
 export const TYPE_LABELS: Record<LearningType, { name: string; color: string; icon: string; desc: string }> = {
   abstract_logic: { name: "抽象逻辑", color: "#A78BFA", icon: "🔢", desc: "数学/物理/统计等需推导的纯理论" },
   operation_logic: { name: "操作逻辑", color: "#0A84FF", icon: "💻", desc: "编程/软件/工具等需动手操作的内容" },

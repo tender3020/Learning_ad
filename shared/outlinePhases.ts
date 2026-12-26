@@ -143,7 +143,7 @@ export function distributeDays(totalDays: number, weights: number[]): number[] {
   const totalWeight = weights.reduce((a, b) => a + b, 0);
   const raw = weights.map((w) => (totalDays * w) / totalWeight);
   const floors = raw.map((r) => Math.floor(r));
-  let remainder = totalDays - floors.reduce((a, b) => a + b, 0);
+  const remainder = totalDays - floors.reduce((a, b) => a + b, 0);
   const fractions = raw.map((r, i) => ({ i, frac: r - floors[i] }));
   fractions.sort((a, b) => b.frac - a.frac);
   const result = [...floors];

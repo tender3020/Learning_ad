@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { createPool } from "mysql2/promise";
+import { createPool, type RowDataPacket } from "mysql2/promise";
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -11,13 +11,13 @@ async function main() {
 
   try {
     // 检查当前 learning_type 字段类型
-    const [columns] = await pool.query(
+    const [columns] = await pool.query<RowDataPacket[]>(
       "SHOW COLUMNS FROM learning_plans WHERE Field = 'learning_type'"
     );
     console.log("Current learning_type column:", JSON.stringify(columns, null, 2));
 
     // 如果是 enum 类型，改成 varchar
-    const col = (columns as any[])[0];
+    const col = columns[0];
     if (col && col.Type && col.Type.startsWith("enum")) {
       console.log("Column is ENUM, converting to VARCHAR(30)...");
       await pool.query(
@@ -34,8 +34,8 @@ async function main() {
           "ALTER TABLE learning_plans ADD COLUMN learning_type VARCHAR(30) NOT NULL DEFAULT 'abstract_logic'"
         );
         console.log("✅ Added column");
-      } catch (e: any) {
-        if (e.code === "ER_DUP_FIELDNAME") {
+      } catch (e) {
+        if ((e as { code?: string }).code === "ER_DUP_FIELDNAME") {
           // Column exists, modify it
           await pool.query(
             "ALTER TABLE learning_plans MODIFY COLUMN learning_type VARCHAR(30) NOT NULL DEFAULT 'abstract_logic'"
