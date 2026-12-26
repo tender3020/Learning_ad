@@ -299,7 +299,6 @@ export default function Study() {
       phaseOrder: todayItem.phaseOrder ?? undefined,
       totalDays: store.totalDays,
       phaseName: todayItem.phaseName ?? undefined,
-      phaseGoal: todayItem.goal || undefined,
     });
   };
 
