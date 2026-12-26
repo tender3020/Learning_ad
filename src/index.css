@@ -943,6 +943,11 @@ body > div[id^="dmermaid-"] {
   box-shadow: 0 -8px 32px color-mix(in srgb, var(--text-primary) 12%, transparent);
 }
 
+/* 桌面端贴着学习区铺开；按视口铺会被层级更高的左侧导航栏挡住 */
+.yizhi-desk .reading-settings-sheet {
+  position: absolute;
+}
+
 .reading-settings-sheet__handle {
   width: 36px;
   height: 4px;
