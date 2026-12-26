@@ -23,53 +23,44 @@ export interface DayContentPromptInput {
   skillLevel: string;
 }
 
-/** 构建每日学习内容 user prompt，注入阶段与前后天上下文 */
+/** 构建每日学习内容 user prompt：只给今天的事实，结构与写法由 system prompt 规定 */
 export function buildDayContentPrompt(input: DayContentPromptInput): string {
-  const {
-    planGoal,
-    dayNumber,
-    totalDays,
-    today,
-    prevDay,
-    learningType,
-    skillLevel,
-  } = input;
+  const { planGoal, dayNumber, totalDays, today, prevDay, learningType, skillLevel } = input;
 
   const phases = allocatePhases(learningType, totalDays);
-  const phase = getPhaseForDay(phases, dayNumber);
-  const phaseName = today.phaseName || phase?.name || "当前阶段";
-  const phaseGoal = phase?.goal || today.goal;
+  const phase =
+    phases.find((p) => p.order === today.phaseOrder) ?? getPhaseForDay(phases, dayNumber);
+  const phaseName = today.phaseName || phase?.name;
+  const objective = today.learningObjective || today.goal;
+  // 旧大纲把前一天的序号写进了 prerequisites，对模型没有意义
+  const prerequisites = /^\d+$/.test(today.prerequisites?.trim() ?? "") ? "" : today.prerequisites;
 
-  const prevSection = prevDay
-    ? `\n【昨日学习】第 ${dayNumber - 1} 天主题：${prevDay.title}
-昨日目标：${prevDay.learningObjective || prevDay.goal}
-请在今日内容中自然承接，不要重复昨日已讲核心内容，应在此基础上递进。`
-    : dayNumber > 1
-      ? `\n【进度提示】这是第 ${dayNumber} 天，请在前序知识基础上递进，避免从零重复介绍。`
-      : "";
+  const facts: Array<[label: string, value: string | undefined]> = [
+    ["整体目标", planGoal],
+    ["当前阶段", phaseName],
+    ["阶段目标", phase?.goal],
+    ["学习者水平", skillLevel],
+    ["今日主题", today.title],
+    ["今日目标", objective],
+    ["关键词", today.keywords],
+    ["前置要求", prerequisites],
+    ["难度级别", today.difficulty],
+    ["预计时长", `${today.estimatedMinutes || 30} 分钟（含练习）`],
+    [
+      "昨日学习",
+      prevDay &&
+        `${prevDay.title}。目标：${prevDay.learningObjective || prevDay.goal}。今天在此基础上推进，不重讲。`,
+    ],
+  ];
 
-  const objective =
-    today.learningObjective || today.goal || "完成今日学习目标";
+  return `请生成第 ${dayNumber} 天（共 ${totalDays} 天）的学习内容。
 
-  return `请为第 ${dayNumber} 天（共 ${totalDays} 天）生成详细的学习内容。
+${facts
+  .filter(([, value]) => value)
+  .map(([label, value]) => `【${label}】${value}`)
+  .join("\n")}
 
-【整体目标】${planGoal}
-【当前阶段】${phaseName}（第 ${phase?.startDay ?? dayNumber}-${phase?.endDay ?? dayNumber} 天）
-【阶段目标】${phaseGoal}
-【学习者水平】${skillLevel}
-${prevSection}
-
-【今日主题】${today.title}
-【今日目标】${today.goal}
-${today.keywords ? `【关键词】${today.keywords}` : ""}
-【可测量目标】${objective}
-${today.prerequisites ? `【前置要求】${today.prerequisites}` : ""}
-${today.difficulty ? `【难度级别】${today.difficulty}` : ""}
-
-请用中文输出 Markdown，严格遵循 system prompt 中的章节结构要求（含当前阶段专用结构）。
-「本阶段内容结构」的每一条须对应一个 ## 二级标题，以便阅读页生成本章目录。
-开场钩子与比喻须与 system 中本课变体一致，避免每天使用相同套话。
-内容须与今日主题和阶段目标一致，体现循序渐进；若适用，包含代码示例、应用场景、练习与小结。`;
+请用中文输出 Markdown，按 system prompt 规定的本阶段内容结构、章节格式和准确性要求来写。`;
 }
 
 export type { OutlineItem };

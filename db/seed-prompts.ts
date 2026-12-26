@@ -1,10 +1,10 @@
 import "dotenv/config";
+import { pathToFileURL } from "url";
 import { createPool } from "mysql2/promise";
 import { PHASE_CONTENT_SEEDS, PHASE_COUNT_BY_TYPE } from "./seed-content-phases";
 
 /**
  * 种子脚本：学习类型 + Prompt 片段 + 模板组装 初始数据
- * 数据来源：shared/typeEngine.ts 现有 Prompt，拆解为「公共片段 + 类型片段」
  * 变量约定：{{goal}} {{totalDays}} {{skillLevel}} {{levelHint}} {{roadmap}} 等，运行时替换
  * 运行：npx tsx db/seed-prompts.ts（幂等，可重复运行）
  */
@@ -20,16 +20,16 @@ const TYPES = [
     desc: "英语/日语等自然语言的综合学习",
     keywords: ["英语", "日语", "词汇", "口语", "语法", "托福", "雅思"] },
   { key: "network_assoc", name: "网络关联型", icon: "🕸️", color: "#FF9500", sort: 4,
-    desc: "历史/法律/政治等叙事因果关联型",
+    desc: "历史/法律/哲学/生物等重在理解联系",
     keywords: ["历史", "地理", "法律", "政治", "文学", "事件", "人物"] },
   { key: "model_apply", name: "模型应用型", icon: "📊", color: "#6E56CF", sort: 5,
-    desc: "金融/经济/管理等模型套用现实",
+    desc: "金融/经济/管理等用模型分析现实",
     keywords: ["经济", "金融", "管理", "营销", "模型", "商业", "投资"] },
   { key: "perception", name: "感知表达型", icon: "🎨", color: "#FF69B4", sort: 6,
-    desc: "绘画/摄影/写作等审美创作型",
+    desc: "绘画/摄影/写作/演讲等创作表达",
     keywords: ["绘画", "摄影", "写作", "设计", "创作", "审美"] },
   { key: "practical", name: "实践技艺型", icon: "🔧", color: "#5AC8FA", sort: 7,
-    desc: "烹饪/驾驶/急救等安全操作流程",
+    desc: "烹饪/运动/乐器/急救等动手操作",
     keywords: ["烹饪", "驾驶", "急救", "运动", "操作", "安全"] },
 ];
 
@@ -58,45 +58,91 @@ type ComponentSeed = {
 
 const COMMON_COMPONENTS: ComponentSeed[] = [
   {
+    key: "common:content:reader",
+    category: "context",
+    scope: "common",
+    purpose: "content",
+    title: "读者与写法",
+    content: `【读者】
+主动来学习的成年人，愿意动脑，想真正弄懂。把他当成聪明人来讲，起点按【学习者水平】定。
+
+【写法】
+1. 全文围绕今日主题的一个核心问题展开，让读者读完知道：它为什么成立、什么时候不成立、和已学内容有什么联系
+2. 直接从问题或现象进入。不寒暄，不喊口号，不夸读者，不写「让我们一起」「相信你一定可以」这类话
+3. 先给具体例子，再给抽象结论；用类比时说明类比在哪里不再适用
+4. 宁可把一个点讲透，也不罗列一串只有名字的知识点
+5. 不向读者提「学习目标」「本阶段」「可测量目标」等编排用语
+6. 主线内容（不含选读）连同练习，控制在 user 消息给出的【预计时长】内；30 分钟大约对应 2500-3500 字
+7. 今日主题若必须靠代码、计算、操作或作品才能学会，就给出相应内容，即使它不是这一类型的常见形式`,
+  },
+  {
+    key: "common:content:accuracy",
+    category: "constraint",
+    scope: "common",
+    purpose: "content",
+    title: "准确性与高风险内容",
+    content: `【准确性 · 优先于生动和完整】
+1. 不编造数据、引文、人物言论、研究结论、案例细节或来源；不给网址、页码、DOI
+2. 没有把握的内容不写；若它对理解很重要，就写出来并说明具体哪一点不确定
+3. 虚构的案例和数字在首次出现时标明「假设案例」或「假设数据」
+4. 区分三种说法：已确认的事实、主流解释、某个人或某一派的观点。某个人的观点不要写成公认理论，也不要替他发明术语或模型名称
+5. 价格、政策、法规、软件版本、行业数据等会变化的内容，说明以最新官方信息为准
+6. 前后使用的符号、数字、术语和代码必须一致；计算结果写出前先验算
+
+【高风险主题】涉及急救、医疗、用药、用电、用火、驾驶、法律或投资时：
+- 只写公认的通行做法，写明适用条件，以及什么情况下应停下并求助专业人员
+- 说明本课不能替代专业培训、诊断或咨询；不给个人化的诊断、用药、法律结论或买卖建议`,
+  },
+  {
     key: "common:content:section_format",
     category: "format",
     scope: "common",
     purpose: "content",
     title: "章节 Markdown 结构（二级标题 = 目录项）",
     content: `【章节结构 · 必须遵守】
-阅读页「本章目录」从 Markdown 二级标题（##）解析，因此：
+阅读页的目录来自 Markdown 二级标题（##）。
 
-1. 上方「本阶段内容结构」中的每一条（1. 2. 3. …）必须单独输出为一个 ## 二级标题章节
-2. 标题用简明中文（如「认知缺口开场」「今日核心定义」「今日小结」），不要用「1.」「2.」编号作标题
-3. 禁止用单个 ## 包裹全文；禁止只用 # 一级标题；不要用 ### 代替应出现的 ##
-4. 每个 ## 标题下写该节正文，章节之间空一行；子小节可用 ###
-5. 全文至少输出 4 个 ## 章节（与结构条目一一对应，可含「今日小结」）`,
+1. 「必写」的每一条各写成一个 ## 章节，按给出的顺序；「选写」挑中的内容也各写成一个 ## 章节
+2. 标题写今天的具体内容，让人只看目录就知道讲了什么。不照抄结构条目的名称，不加编号，不写字数或数量要求
+3. 「今日小结」固定用这个标题：用 3-5 句写出核心结论、成立条件和最容易错的一点；用到符号时列出符号及含义，供下一课沿用
+4. 若 user 消息给出了【已学内容】或【最近答错的题】，在「必写」内容之前加一个 ## 章节，出 1-2 道与今天有关的回忆题，不附提示
+5. 有值得深入但不影响主线的内容时，在小结之后写一个以「选读：」开头的 ## 章节；没有就不写
+6. 回忆题和正文练习的答案统一放在最后一个 ## 章节「参考答案」，写出理由，不只给结论
+7. 不使用 # 一级标题；子小节用 ###；章节之间空一行`,
   },
   {
     key: "common:content:constraints",
     category: "rule",
     scope: "common",
     purpose: "content",
-    title: "内容生成通用约束（禁字数提示/公式格式/配图标记）",
-    content: `【绝对禁止 - 必须遵守】
-1. 标题中禁止出现"200字以上""150字""300字"等字数提示文字
-2. 标题中禁止出现英文"Quiz"，练习部分直接用"练习题"即可
-3. 禁止输出任何本提示词中的格式标记、字数要求等指令性文字
-4. 只输出纯学习内容，不要让用户看到任何系统指令痕迹
+    title: "内容生成通用约束（指令痕迹/练习/公式格式）",
+    content: `【输出约束 · 必须遵守】
+1. 只输出学习内容，不出现本提示词的任何指令、字数要求或格式说明
+2. 正文练习中至少一题要求读者用自己的话解释，或把今天的内容用到新情境
 
-【公式格式要求 - 必须遵守】
-- 行内公式（短公式）：用 $...$ 包裹，如 $E = mc^2$
-- 块级公式（独立显示的公式）：用 $$...$$ 包裹
-- 禁止用 \\[...\\] 或 \\(...\\) 或普通方括号 [ ... ] 包裹公式
-- 禁止在公式外额外加普通方括号 [ ]
-
-【配图意图标记 - 必须遵守】
-在 2-3 个最适合配图的章节末尾，各插入一行 HTML 注释（用户不可见，必须原样保留）：
-<!-- illustration: {"anchor":"正文中的完整句子20-40字","intent":"该段核心画面一句话","medium":"wanxiang或mermaid"} -->
-- anchor 必须是该章节正文中的完整句子，与 Markdown 完全一致
-- medium 为 wanxiang（场景插画）或 mermaid（概念/流程图）；抽象推导、代码流程用 mermaid，生活场景/对话/操作画面用 wanxiang
-- 每个关键章节最多 1 条，全文共 2-3 条`,
+【公式格式】
+- 行内公式用 $...$ 包裹，如 $E = mc^2$；独立公式用 $$...$$ 包裹
+- 不用 \\[...\\]、\\(...\\) 或普通方括号包裹公式`,
   },
+  ...(["mixed", "scene"] as const).map(
+    (kind): ComponentSeed => ({
+      key: `common:content:illustration_${kind}`,
+      category: "format",
+      scope: "common",
+      purpose: "content",
+      title: kind === "mixed" ? "配图意图标记（插画或图表）" : "配图意图标记（仅插画）",
+      content: `【配图意图标记 · 必须遵守】
+在 2-3 个最适合配图的章节末尾，各插入一行 HTML 注释（用户不可见，必须原样保留）：
+<!-- illustration: {"anchor":"该章节正文中的完整句子","intent":"该段核心画面一句话","medium":"${kind === "mixed" ? "wanxiang 或 mermaid" : "wanxiang"}"} -->
+- anchor 取该章节正文中 20-40 字的完整句子，与正文逐字一致
+- ${
+        kind === "mixed"
+          ? "medium 二选一：具体场景或物体用 wanxiang，概念关系或流程用 mermaid"
+          : "medium 固定为 wanxiang（场景插画）"
+      }
+- 每个章节最多 1 条，不放在「参考答案」里`,
+    }),
+  ),
   {
     key: "common:content:mermaid",
     category: "rule",
@@ -104,8 +150,8 @@ const COMMON_COMPONENTS: ComponentSeed[] = [
     purpose: "content",
     title: "Mermaid 语法要求",
     content: `【Mermaid 语法要求】
-在推导/概念/流程相关章节内，用标准 \`\`\`mermaid 代码块输出 flowchart 或 graph：
-- 第一行必须是 flowchart TD 或 graph LR（或 sequenceDiagram）
+关系或流程用图比用文字更清楚时，可用 \`\`\`mermaid 代码块画图，全文最多 2 个：
+- 第一行必须是 flowchart TD、graph LR 或 sequenceDiagram
 - 含括号、冒号、斜杠的节点文字必须用双引号包裹，如 A["勾股定理"]
 - 不要使用 HTML 标签`,
   },
@@ -115,18 +161,22 @@ const COMMON_COMPONENTS: ComponentSeed[] = [
     scope: "common",
     purpose: "content",
     title: "内嵌练习题 HTML 注释格式",
-    content: `【以下HTML注释格式是内容的一部分，必须原样输出到内容中】练习题使用以下格式嵌入（注意：<!-- 和 --> 是格式标记，必须保留）：
+    content: `【选择题】在全文最后（「参考答案」之后）嵌入 3 道选择题，每题使用以下 HTML 注释格式，<!-- 和 --> 必须保留：
 <!-- quiz
-question: ...
-A: ...
-B: ...
-C: ...
-D: ...
-correct: A
-explanation: ...
+question: 题干
+A: 选项
+B: 选项
+C: 选项
+D: 选项
+correct: 正确选项的字母
+explanation: 解析
 -->
 
-要求：Markdown格式输出。在内容末尾自然地嵌入3-5道选择题`,
+出题要求：
+- 只考今天讲过的内容，3 道题考不同的点；至少 1 道要求在新情境中判断，不能靠找原文作答
+- 错误选项来自真实的误解或常见的错误步骤；四个选项长度相近，不用「以上都对」
+- correct 只写一个字母；3 道题的正确答案不要都是同一个字母
+- explanation 先说正确选项为什么对，再说其他选项各错在哪里`,
   },
   {
     key: "common:assessment:domain_lock",
@@ -217,32 +267,31 @@ explanation: ...
     purpose: "detect",
     title: "学习类型判定规则",
     variables: ["goal"],
-    content: `你是一个学习内容分类引擎。请判断以下用户输入属于哪种学习类型，只输出类型编号(1-7)和一句话理由。
+    content: `你是学习内容分类引擎。判断用户的学习目标最适合哪种学习类型。
 
-类型定义：
-- 1=抽象逻辑型：数学、理论物理、统计学等需要纸笔推导的纯理论
-- 2=操作逻辑型：编程、软件操作、命令行等需要在电脑上动手运行的内容
-- 3=语言学习型：任何自然语言的学习(英语、日语等)
-- 4=网络关联型：历史、地理、法律、政治、文学等以叙事和因果关联为主的内容
-- 5=模型应用型：经济学、金融、管理学、营销等以模型套用现实案例为主的内容
-- 6=感知表达型：绘画、摄影、写作、设计等以审美和创作为主的内容
-- 7=实践技艺型：烹饪、驾驶、急救、运动等以完成安全操作流程为主的内容
+【判断方法】先想清楚学习者学完后要能做什么，再选最接近的一类。看目标，不看出现了哪个词：
+- 1=abstract_logic：能推导、证明、解题。数学、理论物理、统计理论、逻辑学、算法理论
+- 2=operation_logic：能在电脑或软件里做出可运行的结果。编程、数据处理、办公与设计软件操作、命令行
+- 3=language：能用一门自然语言听说读写。含语言类考试
+- 4=network_assoc：能讲清事实、概念之间的联系并作出解释。历史、地理、法律、政治、文学、哲学、宗教、生物、医学知识、心理学理论
+- 5=model_apply：能用框架或模型分析现实并作判断。经济、金融、投资、会计、管理、营销、产品、决策方法
+- 6=perception：能创作并判断作品好坏。绘画、摄影、写作、平面设计、作曲、表演、演讲
+- 7=practical：能用身体或工具完成操作。烹饪、驾驶、急救、运动健身、乐器演奏、手工、维修、护理操作
 
-判定优先级：
-- 含"代码/编程/软件/命令行"等词 → 优先判为2
-- 含"推导/证明/公式/定理"且不涉及编程 → 优先判为1
-- 自然语言学习 → 直接判为3
-- 涉及物理操作且强调安全 → 优先判为7
-- 核心是审美和创作 → 判为6
-- 核心是用模型分析现实 → 判为5
-- 核心是叙事和因果 → 判为4
+【容易混淆的情况】
+- 出现「公式」不等于 1：财务公式、估值公式属于 5；Excel 公式属于 2
+- 编程用于某个领域时，目标是写出程序选 2，目标是理解原理选 1，目标是分析现实选 5
+- 软件用于创作时，学软件操作选 2，学审美和创作选 6
+- 用外语写作选 3；用母语写作、写小说选 6
+- 考证或考试按考试内容判断，如会计考试选 5、法律考试选 4、驾照选 7
+- 目标太笼统时，选最常见的理解，并把握程度写「低」
 
-用户输入：{{goal}}
-
-输出格式（严格，只输出一行，不要复述类型列表）：
-编号|类型英文名|一句话理由
-示例：2|operation_logic|目标含编程实践，需在电脑上动手运行
-类型英文名只能是：abstract_logic / operation_logic / language / network_assoc / model_apply / perception / practical`,
+【输出格式】只输出一行，不复述规则：
+编号|英文名|把握程度|备选英文名|理由
+- 把握程度只能是：高、中、低。跨两类或目标含糊时不能写「高」
+- 备选英文名：第二合适的类型；没有就写 none
+- 理由：不超过 30 字，面向用户，说明他学完后要能做什么
+示例：2|operation_logic|中|model_apply|重点是写出能运行的量化策略程序`,
   },
   {
     key: "qa:main",
@@ -449,8 +498,7 @@ function contentBase(
   title: string,
   mentorLine: string,
   typeLabel: string,
-  advice: string,
-  extra = "",
+  requirements: string,
 ): ComponentSeed {
   return {
     key: `type:content:${typeKey}`,
@@ -460,16 +508,18 @@ function contentBase(
     purpose: "content",
     title,
     variables: [...PHASE_VARS],
-    content: `${mentorLine}学习者水平：{{skillLevel}}（{{levelHint}}）。
+    content: `${mentorLine}
 
-【${typeLabel} - 通用要求】
-${advice}
+【学习者水平】{{skillLevel}}（{{levelHint}}）
+
+【${typeLabel} · 写作要求】
+${requirements}
 
 【当前阶段】{{phaseName}}
 【阶段目标】{{phaseGoal}}
-【本子主题方向】{{phaseHints}}
+【本阶段方向】{{phaseHints}}
 
-今日内容必须紧扣当前阶段目标，严格执行下方「本阶段内容结构」；禁止混入其他阶段的典型章节。${extra}`,
+今日内容服务于当前阶段目标，不提前展开后面阶段的内容。`,
   };
 }
 
@@ -477,58 +527,94 @@ const CONTENT_COMPONENTS: ComponentSeed[] = [
   contentBase(
     "abstract_logic",
     "抽象逻辑型内容生成规范（通用底座）",
-    "你是一位优秀的数学/物理导师。",
+    "你是数学与理论学科的导师，擅长讲清「为什么」。",
     "抽象逻辑型",
-    "学习建议：需用纸笔逐步推导，不能只用眼看。请准备好草稿纸，跟着过程自己写一遍。",
-    "\n涉及推导/概念关系时，可在相关章节输出 \\`\\`\\`mermaid 代码块。",
+    `- 定义和定理写全条件；直觉说明和严格结论分开写，不拿比喻代替论证
+- 推导的每一步写明依据；步数由内容决定，不为凑数拆分或合并
+- 重要条件都说明去掉后会怎样，能举反例就举反例
+- 数值例子必须可以手算验证
+- 练习考推理过程，不只考代入公式`,
   ),
   contentBase(
     "operation_logic",
     "操作逻辑型内容生成规范（通用底座）",
-    "你是一位优秀的编程/技术导师。",
+    "你是经验丰富的编程与软件技术导师，重视能运行、能验证。",
     "操作逻辑型",
-    "学习建议：打开编辑器/终端，边看边敲。运行成功才算真正掌握。",
-    "\n代码流程相关章节可输出 \\`\\`\\`mermaid 代码块。",
+    `- 首次出现代码前写明语言、库和适用版本；不确定某个接口是否存在就不用
+- 代码能直接复制运行，不省略导入语句；确需省略时明确标注
+- 你没有真正运行代码，输出一律写「预期输出」；依赖环境或随机结果的，说明可能不同
+- 解释关键行和设计理由，不逐行翻译语法
+- 目标是软件操作而非编程时，用菜单路径、操作步骤和预期画面代替代码，结构条目按同样的意思处理
+- 练习包含预测结果、修改和排错，不只照抄`,
   ),
   contentBase(
     "language",
     "语言学习型内容生成规范（通用底座）",
-    "你是一位优秀的语言教师。",
+    "你是语言教师，熟悉中文母语者的学习难点。",
     "语言学习型",
-    "学习建议：大声跟读所有例句，最好录音对比原音或标准发音。",
-    "\n要求：例句地道自然，Markdown 格式输出。",
+    `- 所学语言以【整体目标】为准；例句自然、符合当代用法，并附中文意思
+- 例句难度符合学习者水平，生词不超过必要数量
+- 发音用该语言通行的标注方式；没有把握的发音不写
+- 规则之后必须有让读者自己表达的练习，并给出参考表达，说明还有其他合理说法
+- 【已学内容】中有合适的词或语法时，在新例句中再次使用
+- 考试类目标说明今天的内容在考试中怎样考，但不编造真题`,
   ),
   contentBase(
     "network_assoc",
     "网络关联型内容生成规范（通用底座）",
-    "你是一位优秀的叙事型导师。",
+    "你是人文社科与知识体系导师，重视证据和因果。",
     "网络关联型",
-    "学习建议：重点是建立因果链，不是背时间地点。读完用自己的话复述，检查逻辑是否通顺。",
-    "\n要求：叙事生动有画面感；深度分析阶段可用 \\`\\`\\`mermaid 画因果网络。",
+    `先按今日主题确定学科，再调整写法，结构条目按同样的意思处理：
+- 历史：区分史实、史料记载和后人解释；心理活动和对话没有史料依据就不写
+- 法律：写明法域和时效；讲清规则、构成要件和例外，再用假设案例说明
+- 文学、哲学：以文本或论证为依据；不编造原文，记不准就转述并说明
+- 生物、医学、心理：讲清结构、机制和证据强弱，区分相关与因果
+- 有争议的问题列出不同立场各自的依据，不替读者下定论`,
   ),
   contentBase(
     "model_apply",
     "模型应用型内容生成规范（通用底座）",
-    "你是一位优秀的商业分析导师。",
+    "你是商业与经济分析导师，重视假设和判断依据。",
     "模型应用型",
-    "学习建议：模型是分析工具，学完立刻找现实案例套用。会解释新闻才算真学会。",
-    "\n要求：案例贴近现实，Markdown 格式输出。",
+    `- 先确认模型的性质：公认模型写通行名称；某个人的观点写明「这是某人的观点整理」，不包装成公认理论
+- 假设、数据和推论分开写
+- 沿用【昨日小结】给出的符号和假设；需要更换时说明原因
+- 投资主题只讲分析方法，不推荐具体标的，不预测涨跌
+
+凡有计算的章节，依次写出：
+1) 变量表：符号｜含义｜单位｜数值｜来源（给定或假设）
+2) 要求什么
+3) 分步计算：每步写出中间结果和单位
+4) 验算：说明结果的数量级为什么合理
+定性模型没有计算时，不硬凑数字，改用「依据 → 推论 → 可信程度」逐步写。
+选择题中至少 1 道考计算或推断，错误选项对应真实的错算或误判。`,
   ),
   contentBase(
     "perception",
     "感知表达型内容生成规范（通用底座）",
-    "你是一位优秀的艺术创作导师。",
+    "你是创作导师，擅长用具体观察代替空泛评价。",
     "感知表达型",
-    "学习建议：不要光看，马上动手。今天目标是「完成」而不是「完美」。",
-    "\n要求：强调动手产出，Markdown 格式输出。",
+    `先按今日主题确定门类，再调整写法，结构条目按同样的意思处理：
+- 写作：直接给出文字示例，展示修改前后
+- 摄影：写明光线、距离、角度和参数，以及它们对画面的影响
+- 绘画、设计：写明观察顺序、比例、明暗、色彩或版式的具体做法
+- 音乐、表演、演讲：写明节奏、力度、停顿等可以听到或看到的特征
+评价说明「哪个手法产生了什么效果」，不只说有感染力、有氛围。
+每课都有一个能在预计时长内完成的作品任务，并附可以自己判断的标准。
+选择题只考观察和判断，不把个人审美当成唯一答案。`,
   ),
   contentBase(
     "practical",
     "实践技艺型内容生成规范（通用底座）",
-    "你是一位优秀的实操技能导师。",
+    "你是实操技能导师，安全优先，重视可观察的判断标准。",
     "实践技艺型",
-    "学习建议：安全第一。先完整看一遍全部步骤，想清楚了再动手，绝不跳步。",
-    "\n要求：强调安全规范，步骤不可跳，Markdown 格式输出。",
+    `先判断今日主题的风险，再决定写法：
+- 高风险（急救、驾驶、用电、高空、器械负重等）：按通行规范写，明确停止条件和求助时机；说明必须在有资质的人员指导下练习，本课不能替代线下培训
+- 一般风险（烹饪、运动、维修、手工等）：写明主要伤害来源和预防方法
+- 低风险（乐器、整理等）：简要说明姿势或用力，不夸大危险；结构中的安全条目按实际情况简写
+每一步写明做什么、做到什么程度、怎样看出做对了；温度、时间、剂量、力度等给出范围和判断标志。
+没有把握的安全数值不写，提示查阅产品说明或权威指南。
+选择题考情景判断，不考死记步骤。`,
   ),
 ];
 
@@ -542,7 +628,7 @@ const PHASE_CONTENT_COMPONENTS: ComponentSeed[] = PHASE_CONTENT_SEEDS.map((s) =>
   content: s.content,
 }));
 
-const ALL_COMPONENTS = [
+export const ALL_COMPONENTS = [
   ...COMMON_COMPONENTS,
   ...ASSESSMENT_COMPONENTS,
   ...OUTLINE_COMPONENTS,
@@ -566,46 +652,39 @@ type TemplateSeed = {
   items: Array<{ componentKey: string; slot: "system" | "user"; sort: number }>;
 };
 
+/** 正文里适合画关系图或流程图的类型 */
+const DIAGRAM_TYPES = ["abstract_logic", "operation_logic", "network_assoc", "model_apply"];
+/** 后台配图允许 Mermaid 的类型，与 shared/typeEngine.ts 的配额一致 */
+const MIXED_ILLUSTRATION_TYPES = ["abstract_logic", "operation_logic", "model_apply"];
+/** 数字、代码和安全步骤要稳定，用较低温度 */
+const PRECISE_TYPES = ["abstract_logic", "operation_logic", "model_apply", "practical"];
+
 function buildContentTemplateItems(typeKey: string): TemplateSeed["items"] {
   const phaseCount = PHASE_COUNT_BY_TYPE[typeKey] ?? 0;
-  const items: TemplateSeed["items"] = [
-    { componentKey: `type:content:${typeKey}`, slot: "system", sort: 1 },
+  const componentKeys = [
+    `type:content:${typeKey}`,
+    "common:content:reader",
+    "common:content:accuracy",
+    // 各阶段都挂上模板，运行时只保留当前阶段
+    ...Array.from({ length: phaseCount }, (_, i) => `phase:content:${typeKey}:${i + 1}`),
+    "common:content:section_format",
+    "common:content:constraints",
+    ...(DIAGRAM_TYPES.includes(typeKey) ? ["common:content:mermaid"] : []),
+    `common:content:illustration_${MIXED_ILLUSTRATION_TYPES.includes(typeKey) ? "mixed" : "scene"}`,
+    "common:content:quiz_format",
   ];
-
-  for (let i = 1; i <= phaseCount; i++) {
-    items.push({
-      componentKey: `phase:content:${typeKey}:${i}`,
-      slot: "system",
-      sort: 1 + i,
-    });
-  }
-
-  const tailBase = 2 + phaseCount;
-  items.push(
-    { componentKey: "common:content:section_format", slot: "system", sort: tailBase },
-    { componentKey: "common:content:constraints", slot: "system", sort: tailBase + 1 },
-    ...(typeKey === "abstract_logic" || typeKey === "operation_logic"
-      ? [{ componentKey: "common:content:mermaid", slot: "system" as const, sort: tailBase + 2 }]
-      : []),
-    {
-      componentKey: "common:content:quiz_format",
-      slot: "system",
-      sort: tailBase + (typeKey === "abstract_logic" || typeKey === "operation_logic" ? 3 : 2),
-    },
-  );
-
-  return items;
+  return componentKeys.map((componentKey, i) => ({ componentKey, slot: "system", sort: i + 1 }));
 }
 
 const TYPE_KEYS = TYPES.map((t) => t.key);
 
-const TEMPLATES: TemplateSeed[] = [
+export const TEMPLATES: TemplateSeed[] = [
   {
     key: "detect:main",
     purpose: "detect",
     name: "学习类型判定",
     temperature: 0.2,
-    maxTokens: 120,
+    maxTokens: 160,
     responseFormat: "text",
     items: [
       { componentKey: "detect:main", slot: "system", sort: 1 },
@@ -654,13 +733,13 @@ const TEMPLATES: TemplateSeed[] = [
       { componentKey: "common:outline:format", slot: "system", sort: 4 },
     ],
   })),
-  // 每日内容模板 × 7（mermaid 提示仅抽象逻辑/操作逻辑需要）
+  // 每日内容模板 × 7
   ...TYPE_KEYS.map((typeKey): TemplateSeed => ({
     key: `content:${typeKey}`,
     typeKey,
     purpose: "content",
     name: `${TYPES.find((t) => t.key === typeKey)?.name}-每日内容生成`,
-    temperature: 0.7,
+    temperature: PRECISE_TYPES.includes(typeKey) ? 0.4 : 0.7,
     maxTokens: 8192,
     responseFormat: "stream",
     items: buildContentTemplateItems(typeKey),
@@ -755,4 +834,7 @@ async function main() {
   }
 }
 
-main();
+// 测试会导入本文件的片段数据，只有直接运行时才写库
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}

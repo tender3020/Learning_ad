@@ -31,11 +31,11 @@ export interface AssembledPrompt {
 export type PromptVars = Record<string, string | number | undefined>;
 
 const LEVEL_HINTS: Record<string, string> = {
-  l1: "零基础，从最基础概念讲起，详细铺垫",
-  l2: "入门，简要回顾基础聚焦核心知识",
-  l3: "中级，跳过基础进阶内容+实战案例",
-  l4: "进阶，深入高级主题前沿技术",
-  l5: "高级，专家级内容最佳实践架构设计",
+  l1: "零基础：每个新术语先解释再使用，例子从日常经验出发，步骤不跳",
+  l2: "入门：只用一两句话带过最基础的内容，重点放在核心知识和常见错误",
+  l3: "中级：不重复入门定义，重点讲条件、比较和不标准的情况",
+  l4: "进阶：直接讨论难点、取舍和边界情况，用较复杂的例子",
+  l5: "高级：默认熟悉通行做法，重点讲深层原理、争议和例外，练习有开放性",
 };
 
 type ComponentPart = {
@@ -72,7 +72,7 @@ function resolvePhaseContext(
       return {
         phaseOrder: phase.order,
         phaseName: String(vars.phaseName ?? phase.name),
-        phaseGoal: String(vars.phaseGoal ?? phase.goal),
+        phaseGoal: phase.goal,
         phaseHints: phase.topicHints.join("、"),
       };
     }
@@ -81,7 +81,7 @@ function resolvePhaseContext(
   return {
     phaseOrder: phaseOrder > 0 ? phaseOrder : 1,
     phaseName: String(vars.phaseName ?? "当前阶段"),
-    phaseGoal: String(vars.phaseGoal ?? ""),
+    phaseGoal: "围绕今日主题打牢理解",
     phaseHints: "",
   };
 }
@@ -98,7 +98,10 @@ function deriveVars(
   derived.levelHint = LEVEL_HINTS[skillLevel] ?? LEVEL_HINTS.l3;
 
   if (purpose === "outline" && typeKey && vars.totalDays !== undefined) {
-    const phases = allocatePhases(typeKey as LearningType, Number(vars.totalDays));
+    const phases = allocatePhases(typeKey as LearningType, Number(vars.totalDays), {
+      skillLevel,
+      goal: String(vars.goal ?? ""),
+    });
     derived.roadmap = formatPhaseRoadmap(phases);
     derived.phaseOutlineGuide = formatPhaseOutlineGuide(phases);
   }

@@ -164,10 +164,47 @@ export function distributeDays(totalDays: number, weights: number[]): number[] {
   return result;
 }
 
+/** 有基础的学习者在入门阶段少花时间 */
+const BASIC_PHASE_FACTOR: Record<string, number> = { l3: 0.6, l4: 0.35, l5: 0.2 };
+
+/** 语言目标明确指向某项能力时，对应阶段多分配天数 */
+const LANGUAGE_FOCUS: Array<{ pattern: RegExp; order: number }> = [
+  { pattern: /发音|音标|口音/, order: 1 },
+  { pattern: /词汇|单词/, order: 2 },
+  { pattern: /语法/, order: 3 },
+  { pattern: /口语|听力|对话|会话/, order: 4 },
+  { pattern: /阅读|写作|邮件/, order: 5 },
+  { pattern: /演讲/, order: 6 },
+];
+const LANGUAGE_FOCUS_FACTOR = 3;
+
+export interface PhaseAllocationOptions {
+  skillLevel?: string;
+  goal?: string;
+}
+
+function phaseWeight(
+  type: LearningType,
+  phase: OutlinePhaseTemplate,
+  { skillLevel = "", goal = "" }: PhaseAllocationOptions,
+): number {
+  const focused =
+    type === "language" &&
+    LANGUAGE_FOCUS.some((f) => f.order === phase.order && f.pattern.test(goal));
+  if (focused) return phase.weight * LANGUAGE_FOCUS_FACTOR;
+  // 实践类的入门阶段是安全内容，不随水平缩短
+  if (phase.difficulty !== "basic" || type === "practical") return phase.weight;
+  return phase.weight * (BASIC_PHASE_FACTOR[skillLevel] ?? 1);
+}
+
 /** 根据学习类型与总天数，生成带 dayRange 的阶段计划 */
-export function allocatePhases(type: LearningType, totalDays: number): AllocatedPhase[] {
+export function allocatePhases(
+  type: LearningType,
+  totalDays: number,
+  options: PhaseAllocationOptions = {},
+): AllocatedPhase[] {
   const templates = PHASE_TEMPLATES[type] ?? PHASE_TEMPLATES.abstract_logic;
-  const dayCounts = distributeDays(totalDays, templates.map((t) => t.weight));
+  const dayCounts = distributeDays(totalDays, templates.map((t) => phaseWeight(type, t, options)));
   let dayCursor = 1;
   return templates.map((template, index) => {
     const dayCount = dayCounts[index] ?? 1;

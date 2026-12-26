@@ -1,7 +1,7 @@
 import { createApiClient } from "@/lib/api-client";
 import { readAiStream } from "@/lib/ai-stream";
 import type { OutlineItem } from "@shared/outlineTypes";
-import type { LearningType } from "@shared/typeEngine";
+import type { LearningType, TypeDetection } from "@shared/typeEngine";
 
 type AssessmentQuestion = {
   questionIndex: number;
@@ -55,7 +55,6 @@ export type LessonRequest = {
   phaseOrder?: number;
   totalDays?: number;
   phaseName?: string;
-  phaseGoal?: string;
 };
 
 async function streamAi(url: string, body: unknown, onToken: (token: string) => void) {
@@ -80,7 +79,7 @@ async function streamAi(url: string, body: unknown, onToken: (token: string) => 
  * AI 服务类 - 通过后端 API 调用 DeepSeek（密钥保存在服务端 .env）
  */
 class AIService {
-  async detectLearningType(goal: string): Promise<{ type: LearningType; reason: string }> {
+  async detectLearningType(goal: string): Promise<TypeDetection> {
     return trpcClient.ai.detectLearningType.mutate({ goal });
   }
 

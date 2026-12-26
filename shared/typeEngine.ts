@@ -43,31 +43,54 @@ export const TYPE_LABELS: Record<LearningType, { name: string; color: string; ic
   abstract_logic: { name: "抽象逻辑", color: "#A78BFA", icon: "🔢", desc: "数学/物理/统计等需推导的纯理论" },
   operation_logic: { name: "操作逻辑", color: "#0A84FF", icon: "💻", desc: "编程/软件/工具等需动手操作的内容" },
   language: { name: "语言学习", color: "#34C759", icon: "🗣️", desc: "英语/日语等自然语言的综合学习" },
-  network_assoc: { name: "网络关联", color: "#FF9500", icon: "🕸️", desc: "历史/法律/政治等叙事因果关联型" },
-  model_apply: { name: "模型应用", color: "#6E56CF", icon: "📊", desc: "金融/经济/管理等模型套用现实" },
-  perception: { name: "感知表达", color: "#FF69B4", icon: "🎨", desc: "绘画/摄影/写作等审美创作型" },
-  practical: { name: "实践技艺", color: "#5AC8FA", icon: "🔧", desc: "烹饪/驾驶/急救等安全操作流程" },
+  network_assoc: { name: "网络关联", color: "#FF9500", icon: "🕸️", desc: "历史/法律/哲学/生物等重在理解联系" },
+  model_apply: { name: "模型应用", color: "#6E56CF", icon: "📊", desc: "金融/经济/管理等用模型分析现实" },
+  perception: { name: "感知表达", color: "#FF69B4", icon: "🎨", desc: "绘画/摄影/写作/演讲等创作表达" },
+  practical: { name: "实践技艺", color: "#5AC8FA", icon: "🔧", desc: "烹饪/运动/乐器/急救等动手操作" },
 };
 
-/** 将AI返回的字符串解析为 LearningType */
-const LEARNING_TYPE_PATTERN =
-  "abstract_logic|operation_logic|language|network_assoc|model_apply|perception|practical";
+export type TypeConfidence = "high" | "medium" | "low";
 
-export function parseTypeFromAIResponse(response: string): LearningType {
-  const text = response.trim();
-  const pipeMatches = [
-    ...text.matchAll(new RegExp(`([1-7])\\s*\\|\\s*(${LEARNING_TYPE_PATTERN})`, "gi")),
-  ];
-  if (pipeMatches.length > 0) {
-    return pipeMatches[pipeMatches.length - 1][2].toLowerCase() as LearningType;
+export interface TypeDetection {
+  type: LearningType;
+  confidence: TypeConfidence;
+  /** 第二合适的类型 */
+  alternative: LearningType | null;
+  reason: string;
+}
+
+const CONFIDENCE_BY_LABEL: Record<string, TypeConfidence> = { 高: "high", 中: "medium", 低: "low" };
+
+const LEARNING_TYPE_PATTERN = new RegExp(LEARNING_TYPES.join("|"), "i");
+
+function findLearningType(text: string | undefined): LearningType | null {
+  return (text?.match(LEARNING_TYPE_PATTERN)?.[0].toLowerCase() as LearningType) ?? null;
+}
+
+/**
+ * 解析「编号|英文名|把握程度|备选英文名|理由」。
+ * 兼容旧格式「编号|英文名|理由」；无法识别时返回 null。
+ */
+export function parseTypeDetection(response: string): TypeDetection | null {
+  const line = response
+    .split("\n")
+    .filter((l) => /[1-7]\s*\|/.test(l) && findLearningType(l))
+    .at(-1);
+  const fields = line?.split("|").map((f) => f.trim()) ?? [];
+  const type = findLearningType(fields[1]) ?? findLearningType(response);
+  if (!type) return null;
+
+  const confidence = CONFIDENCE_BY_LABEL[fields[2]];
+  if (!confidence) {
+    return { type, confidence: "medium", alternative: null, reason: fields[2] ?? "" };
   }
-
-  const nameMatches = [...text.matchAll(new RegExp(`(${LEARNING_TYPE_PATTERN})`, "gi"))];
-  if (nameMatches.length > 0) {
-    return nameMatches[nameMatches.length - 1][1].toLowerCase() as LearningType;
-  }
-
-  return "abstract_logic";
+  const alternative = findLearningType(fields[3]);
+  return {
+    type,
+    confidence,
+    alternative: alternative === type ? null : alternative,
+    reason: fields.slice(4).join("|").replace(/。$/, ""),
+  };
 }
 
 /** 大纲每天预估输出 token（紧凑 JSON），用于动态计算 max_tokens 上限 */
@@ -135,16 +158,16 @@ export function applyIllustrationQuotas<T extends { visualMedium: VisualMedium }
   return result;
 }
 
-/** 各学习类型优先配图的章节标题关键词 */
+/** 各学习类型优先配图的章节标题关键词；标题由模型按内容拟定，没有命中时按章节顺序选 */
 export function getImageSectionKeywords(type: LearningType): string[] {
   const keywords: Record<LearningType, string[]> = {
-    abstract_logic: ["核心概念", "直观理解", "推导过程", "生活化"],
-    operation_logic: ["今日概念", "代码示例", "运行结果", "动手练习"],
-    language: ["今日场景", "场景对话", "核心句型", "词汇"],
-    network_assoc: ["今日叙事", "关键要素", "影响与意义", "因果"],
-    model_apply: ["今日模型", "手算案例", "现实套用", "商业"],
-    perception: ["今日目标", "示范与拆解", "分步操作", "作品"],
-    practical: ["准备工作", "分步操作", "安全须知", "关键技巧"],
+    abstract_logic: ["概念", "定义", "直观", "推导"],
+    operation_logic: ["概念", "示例", "结构", "流程"],
+    language: ["场景", "对话", "句型", "词"],
+    network_assoc: ["背景", "经过", "转折", "影响"],
+    model_apply: ["模型", "案例", "关系", "情景"],
+    perception: ["观察", "示范", "技法", "作品"],
+    practical: ["准备", "步骤", "安全", "技巧"],
   };
   return keywords[type] ?? keywords.abstract_logic;
 }
@@ -164,7 +187,7 @@ export function getImageMediumForSection(
 
   const title = sectionTitle ?? "";
   const diagramKeywords: Record<LearningType, string[]> = {
-    abstract_logic: ["推导", "核心概念", "直观理解"],
+    abstract_logic: ["推导", "概念", "直观"],
     operation_logic: ["代码", "概念", "语法", "流程"],
     language: [],
     network_assoc: [],
@@ -178,22 +201,22 @@ export function getImageMediumForSection(
 }
 
 const sectionGuides: Record<LearningType, string> = {
-  abstract_logic: `优先章节：「今日核心概念」「推导过程」「直观理解验证」
+  abstract_logic: `优先选讲核心概念、直观理解、推导过程的章节
 - 推导/概念关系 → visualMedium: mermaid（flowchart 或 graph，节点用正文术语；服务端会插入 \`\`\`mermaid 代码块，非 PNG）
-- 生活比喻场景 → visualMedium: wanxiang（abstract_logic 最多 1 张万相）`,
-  operation_logic: `优先章节：「今日概念」「完整代码示例」「运行结果」
+- 生活比喻场景 → visualMedium: wanxiang（最多 1 张）`,
+  operation_logic: `优先选讲核心概念、代码结构、执行流程的章节
 - 代码执行流程/模块调用 → visualMedium: mermaid（flowchart 或 sequenceDiagram，插入正文代码块）
 - 终端/编辑器界面场景 → visualMedium: wanxiang（最多 1 张）`,
-  language: `优先章节：「今日场景」「场景对话」「核心句型」
+  language: `优先选有具体场景、对话或可画出的词义的章节
 - 全部使用 visualMedium: wanxiang`,
-  network_assoc: `优先章节：「今日叙事」「关键要素卡」「影响与意义」
-- 全部使用 visualMedium: wanxiang（历史场景，不要流程图）`,
-  model_apply: `优先章节：「今日模型」「手算案例」「现实套用」
+  network_assoc: `优先选有具体时间、地点、人物或对象的章节
+- 全部使用 visualMedium: wanxiang（具体场景，不要流程图）`,
+  model_apply: `优先选讲模型关系、具体案例、情景变化的章节
 - 模型关系 → visualMedium: mermaid
 - 商业/生活案例 → visualMedium: wanxiang`,
-  perception: `优先章节：「今日目标」「示范与拆解」「分步操作」
+  perception: `优先选讲观察方法、技法示范、作品步骤的章节
 - 全部使用 visualMedium: wanxiang`,
-  practical: `优先章节：「准备工作」「分步操作」「安全须知」
+  practical: `优先选讲准备、关键步骤、安全注意的章节
 - 全部使用 visualMedium: wanxiang`,
 };
 

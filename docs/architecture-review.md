@@ -44,7 +44,7 @@ flowchart TB
 | 阶段 | 用户操作 | 输出形态 |
 |------|----------|----------|
 | 登录 | 手机号 + OTP | JWT + Cookie |
-| Onboarding | 输入目标、选天数 | 类型判定 → 评估 L1–L5 → JSON 大纲 |
+| Onboarding | 输入目标、选天数 | 类型判定 → 用户确认类型 → 评估 L1–L5 → JSON 大纲 |
 | Dashboard | 切换/管理计划 | 计划列表、今日课、掌握度环 |
 | Study | 点击「生成学习内容」 | SSE 流式 Markdown → 卡片阅读 + QA + TTS |
 | Mastery / History | 查看进度与问答 | 聚合统计与历史记录 |
@@ -219,10 +219,10 @@ welcome → input → detecting_type → generating_quiz → assessing
 
 | 功能 | 模式 | max_tokens | 说明 |
 |------|------|------------|------|
-| detectLearningType | sync | 200 | 失败 fallback `abstract_logic` |
+| detectLearningType | sync | 160 | 失败时返回低把握，由用户选择类型 |
 | generateOutline | sync | 8192 | JSON 解析 + 文本 fallback |
 | generateAssessmentQuestions | sync | 4000 | `response_format: json_object` |
-| streamContent | SSE | 8192 | `getTypeSystemPrompt` + user prompt |
+| streamContent | SSE | 8192 | 数据库模板 + user prompt + 学习记录 |
 | streamQA | SSE | 4000 | 当日全文 + 历史 20 轮 |
 
 ### 4.3 热路径延迟与瓶颈
@@ -368,10 +368,8 @@ quiz_results(user_id, plan_id, knowledge_name, created_at)
 
 | 能力 | 函数 |
 |------|------|
-| 类型判定 | `getTypeDetectionPrompt` / `parseTypeFromAIResponse` |
-| 内容生成 system prompt | `getTypeSystemPrompt(type, skillLevel)` |
-| 大纲 prompt | `getTypeOutlinePrompt` |
-| 评估题 prompt | `getTypeAssessmentPrompt` |
+| 类型判定结果解析 | `parseTypeDetection` |
+| 判定、评估、大纲、正文 prompt | 存于数据库，由 `api/services/promptService.ts` 组装，源文件为 `db/seed-prompts.ts` |
 | 配图配额 | `applyIllustrationQuotas` |
 
 **7 类学习引擎**：
@@ -439,7 +437,6 @@ README 与 [`functional-requirements.md`](functional-requirements.md) 描述了�
 
 ### A. 改进学习内容输出形态
 
-- 统一 Study user prompt 与 `getTypeSystemPrompt` 的章节结构，消除双 prompt 张力
 - 可选：按类型定制前端 SectionCard  accent / 阅读引导文案
 
 ### B. 补设计漏洞（推荐优先）

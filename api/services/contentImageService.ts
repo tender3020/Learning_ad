@@ -208,9 +208,12 @@ function sceneBriefToPlan(brief: SceneBrief): IllustrationPlan {
 }
 
 function selectSectionsForIllustration(
-  sections: MarkdownSection[],
+  allSections: MarkdownSection[],
   learningType: LearningType,
 ): MarkdownSection[] {
+  const sections = allSections.filter(
+    (s) => !(s.title && /小结|练习|quiz|错题|跟读|回忆|参考答案|^选读/.test(s.title)),
+  );
   const keywords = getImageSectionKeywords(learningType);
   const selected: MarkdownSection[] = [];
   const used = new Set<string>();
@@ -233,7 +236,6 @@ function selectSectionsForIllustration(
   for (const section of sections) {
     if (selected.length >= 3) break;
     if (section.body.trim().length < 40 || used.has(section.id)) continue;
-    if (section.title && /小结|练习|quiz|错题|跟读/.test(section.title)) continue;
     selected.push(section);
     used.add(section.id);
   }

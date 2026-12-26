@@ -18,6 +18,7 @@ import { getDb } from "./queries/connection";
 import { synthesizeSentence } from "./lib/volcengine-tts";
 import { applyMasteryDelta } from "./services/masteryService";
 import { DATA_ROOT, ensureUploadDirs } from "./lib/uploads";
+import { buildLearnerContext } from "./services/learnerContext";
 import { relaySse } from "./lib/sse-relay";
 import { claimLessonGeneration, getOutlineId, ownsPlan, saveLesson } from "./services/contentService";
 
@@ -63,7 +64,6 @@ const streamInputSchema = z.object({
   phaseOrder: z.number().int().min(1).optional(),
   totalDays: z.number().int().min(1).optional(),
   phaseName: z.string().optional(),
-  phaseGoal: z.string().optional(),
   /** 传入后由服务端在生成结束时保存课程；旧版客户端不传，仍由客户端保存 */
   planId: z.number().int().positive().optional(),
 });
@@ -99,12 +99,13 @@ app.post("/api/ai/stream", async (c) => {
 
   let relaying = false;
   try {
-    const upstream = await streamContent(body.prompt, body.learningType, body.skillLevel, {
+    const learnerContext = planId ? await buildLearnerContext(db, user.id, planId, dayNumber) : "";
+    const prompt = [body.prompt, learnerContext].filter(Boolean).join("\n\n");
+    const upstream = await streamContent(prompt, body.learningType, body.skillLevel, {
       dayNumber,
       phaseOrder: body.phaseOrder,
       totalDays: body.totalDays,
       phaseName: body.phaseName,
-      phaseGoal: body.phaseGoal,
       signal: planId ? undefined : c.req.raw.signal,
     });
 

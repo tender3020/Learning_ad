@@ -19,6 +19,7 @@ export default defineConfig({
     include: [
       "api/**/*.test.ts",
       "api/**/*.spec.ts",
+      "db/**/*.test.ts",
       "shared/**/*.test.ts",
       "src/**/*.test.ts",
       "src/**/*.test.tsx",

@@ -15,7 +15,7 @@
 | 模块 | 功能描述 |
 |------|----------|
 | **7 类学习引擎** | 自动判定抽象逻辑 / 操作逻辑 / 语言 / 网络关联 / 模型应用 / 感知表达 / 实践技艺，各有独立大纲与内容模板（`shared/typeEngine.ts`） |
-| **Onboarding 引导** | 输入目标 → AI 类型判定 → 能力评估（L1–L5）→ 生成 N 天学习大纲 |
+| **Onboarding 引导** | 输入目标 → AI 类型判定 → 确认或改选类型 → 能力评估（L1–L5）→ 生成 N 天学习大纲 |
 | **DeepSeek 流式授课** | SSE 实时生成 Markdown 学习内容，含公式（KaTeX）、代码、Mermaid 图表与 embedded quiz |
 | **阅读模式** | 按 H2 章节卡片展示，支持目录、字号/行距/首行缩进调节、专注模式、阅读进度 |
 | **智能配图** | 保存内容后异步生成 2–3 张/天：场景用阿里云万相；概念/流程图插入 ` ```mermaid ` 代码块由客户端渲染 |
@@ -97,7 +97,8 @@ flowchart LR
 
 | 路径 | 用途 |
 |------|------|
-| `shared/typeEngine.ts` | 7 类学习类型判定与各阶段 prompt 模板 |
+| `shared/typeEngine.ts` | 7 类学习类型定义、类型判定结果解析、配图 prompt |
+| `db/seed-prompts.ts` / `db/seed-content-phases.ts` | 判定、评估、大纲、正文的 prompt 源文件，用 `npx tsx db/seed-prompts.ts` 写入数据库 |
 | `shared/markdownSections.ts` | Markdown H2 章节切分（前后端共用） |
 | `contracts/` | 共享类型与错误码 |
 
@@ -220,6 +221,7 @@ npm install
 cp .env.example .env   # Windows: copy .env.example .env
 # 编辑 .env，至少填写 DATABASE_URL、DEEPSEEK_API_KEY、JWT_SECRET
 npm run db:migrate     # 仅限全新的空库；已有数据的库见下方「数据库变更」
+npx tsx db/seed-prompts.ts   # 写入 prompt；改动 prompt 源文件后也要重跑，会覆盖库里手工改过的内容
 npm run dev            # http://localhost:3000
 ```
 
