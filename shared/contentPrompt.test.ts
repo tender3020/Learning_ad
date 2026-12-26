@@ -72,6 +72,33 @@ describe("buildDayContentPrompt", () => {
       expect(prompt).not.toContain("【最后一章】");
     });
 
+    it("有全书结构时给出问题、线索、位置和承接，阶段取自分部", () => {
+      const prompt = buildDayContentPrompt({
+        ...chapter,
+        today: { ...chapter.today, anchor: "1071 年，35 岁", prerequisites: "第 4 章：反对新法" },
+        bookPlan: {
+          order: "life",
+          question: "他为什么一再被贬",
+          threads: ["与苏辙的往来", "与新党的冲突"],
+          parts: [
+            { name: "成名", goal: "从眉山到京城", days: 4, must: ["科举"] },
+            { name: "外放", goal: "从朝廷到地方", days: 26, must: ["杭州"] },
+          ],
+        },
+      });
+      for (const line of [
+        "【当前阶段】外放",
+        "【承接】第 4 章：反对新法",
+        "【全书要回答的问题】他为什么一再被贬",
+        "【贯穿全书的线索】与苏辙的往来；与新党的冲突",
+        "【推进方式】按一生推进",
+        "【今天在主线上的位置】1071 年，35 岁",
+      ]) {
+        expect(prompt).toContain(line);
+      }
+      expect(prompt).not.toContain("前置要求");
+    });
+
     it("最后一章收束全书，不留悬念", () => {
       const prompt = buildDayContentPrompt({ ...chapter, dayNumber: 30 });
       expect(prompt).toContain("【最后一章】今天要把全书讲完");

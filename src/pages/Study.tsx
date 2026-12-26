@@ -142,6 +142,7 @@ export default function Study() {
   const dbOutline = outlineData?.outline || [];
   const planLearningType = (outlineData?.learningType as LearningType) || "abstract_logic";
   const planGenre = outlineData?.genre ?? null;
+  const bookPlan = outlineData?.bookPlan ?? null;
   const {
     saved: existingContent,
     content,
@@ -280,6 +281,7 @@ export default function Study() {
         prerequisites: todayItem.prerequisites ?? undefined,
         learningObjective: todayItem.learningObjective ?? undefined,
         estimatedMinutes: todayItem.estimatedMinutes ?? 30,
+        anchor: todayItem.anchor ?? undefined,
         chapterForm: todayItem.chapterForm ?? undefined,
         beat: todayItem.beat ?? undefined,
         hook: todayItem.hook ?? undefined,
@@ -296,6 +298,7 @@ export default function Study() {
       chapterTitles: effectiveOutline.map((item) => item.title),
       learningType: planLearningType,
       genre: planGenre,
+      bookPlan,
       skillLevel: assessmentResult?.skillLevel || "l1",
     });
 

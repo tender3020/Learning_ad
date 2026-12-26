@@ -11,6 +11,7 @@ interface OutlineItem {
   difficulty?: "basic" | "intermediate" | "advanced" | null;
   prerequisites?: string | null;
   learningObjective?: string | null;
+  anchor?: string | null;
   chapterForm?: string | null;
   beat?: string | null;
   hook?: string | null;
