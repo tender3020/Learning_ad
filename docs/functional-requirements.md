@@ -122,7 +122,8 @@ sequenceDiagram
 ```mermaid
 flowchart LR
   Goal[输入学习目标] --> Detect[AI 类型判定]
-  Detect --> Assess{能力评估?}
+  Detect --> ConfirmType[用户确认或改选类型]
+  ConfirmType --> Assess{能力评估?}
   Assess -->|是| Quiz5[5 道选择题]
   Assess -->|跳过| Outline
   Quiz5 --> Skill[L1-L5 等级]
@@ -135,10 +136,11 @@ flowchart LR
 
 | 阶段 | 用户操作 | 前端调用 | 后端/AI | 数据写入 |
 |------|----------|----------|---------|----------|
-| 类型判定 | 提交目标 | `ai.detectLearningType` | [`aiService.detectLearningType`](../api/services/aiService.ts) + [`typeEngine.getTypeDetectionPrompt`](../shared/typeEngine.ts) | — |
+| 类型判定 | 提交目标 | `ai.detectLearningType` | [`aiService.detectLearningType`](../api/services/aiService.ts) + 数据库模板 `detect:main`；返回类型、把握程度、备选和理由，调用失败时返回低把握 | — |
+| 确认类型 | 接受推荐或改选 | `Onboarding.tsx` `handleConfirmType` | — | — |
 | 能力评估 | 答 5 题或跳过 | `assessment.create/submitAnswer/complete` | [`assessment-router.ts`](../api/assessment-router.ts) | `assessments`, `assessment_answers` |
 | 建计划 | 确认大纲 | `learning.createPlan` | [`learning-router.ts`](../api/learning-router.ts) | `learning_plans` |
-| 生成大纲 | 自动 | `ai.generateOutline` | `getTypeOutlinePrompt` + DeepSeek；截断时保留完整的天并分批补齐，缺失超过 10% 报错 | — |
+| 生成大纲 | 自动 | `ai.generateOutline` | 数据库模板 `outline:{type}` + DeepSeek；各阶段天数由 `allocatePhases` 按水平和语言目标调整；截断时保留完整的天并分批补齐，缺失超过 10% 报错 | — |
 | 存大纲 | 自动 | `learning.saveOutline` | bulk insert | `learning_outline` |
 | 关联评估 | 自动 | `assessment.updatePlanId` | — | 更新 `assessments.planId` |
 
@@ -147,7 +149,7 @@ flowchart LR
 - 最多 **7 个** 并行 active 计划（服务端 `createPlan` 校验，前端提前提示）
 - **7 类学习引擎**定义于 [`shared/typeEngine.ts`](../shared/typeEngine.ts)：`abstract_logic` / `operation_logic` / `language` / `network_assoc` / `model_apply` / `perception` / `practical`
 
-**能力等级 L1–L5** 后续影响：大纲难度、每日内容 system prompt（`getTypeSystemPrompt`）。
+**能力等级 L1–L5** 后续影响：大纲各阶段天数、每日内容 system prompt（`promptService` 的 `LEVEL_HINTS`）。
 
 ---
 
@@ -198,7 +200,8 @@ sequenceDiagram
 | 触发生成 | [`Study.tsx`](../src/pages/Study.tsx) `handleGenerateContent` |
 | SSE 客户端 | [`src/services/aiService.ts`](../src/services/aiService.ts) `streamContent`；生成状态按计划和天存于 [`useLessonDrafts.ts`](../src/stores/useLessonDrafts.ts)，由 [`useLesson.ts`](../src/hooks/useLesson.ts) 使用 |
 | SSE 服务端 | [`api/boot.ts`](../api/boot.ts) POST `/api/ai/stream` → [`api/services/aiService.ts`](../api/services/aiService.ts) |
-| Prompt | [`shared/typeEngine.ts`](../shared/typeEngine.ts) `getTypeSystemPrompt(learningType, skillLevel)` |
+| System prompt | 数据库模板 `content:{type}`，由 [`promptService.ts`](../api/services/promptService.ts) 组装；源文件为 [`db/seed-prompts.ts`](../db/seed-prompts.ts) 和 [`db/seed-content-phases.ts`](../db/seed-content-phases.ts) |
+| User prompt | [`shared/contentPrompt.ts`](../shared/contentPrompt.ts) 给出今日信息；服务端 [`learnerContext.ts`](../api/services/learnerContext.ts) 追加已学内容、昨日小结和最近答错的题 |
 | 持久化 | [`api/services/contentService.ts`](../api/services/contentService.ts) `saveLesson` → `learning_contents`；`content.saveContent` 仅为旧版客户端保留 |
 | 状态查询 | `getContent`, `isGenerating`（刷新页面后恢复等待）, `getContentStatuses`, `updateStatus` |
 
@@ -437,7 +440,7 @@ flowchart TB
 
 | 模块 | 职责 |
 |------|------|
-| [`shared/typeEngine.ts`](../shared/typeEngine.ts) | 7 类引擎定义；类型判定/大纲/内容/评估/配图各阶段 prompt；配图配额 |
+| [`shared/typeEngine.ts`](../shared/typeEngine.ts) | 7 类引擎定义；类型判定结果解析；配图 prompt 与配额 |
 | [`shared/markdownSections.ts`](../shared/markdownSections.ts) | H2 切分、TOC、锚点定位 |
 | [`shared/illustrationMarkers.ts`](../shared/illustrationMarkers.ts) | illustration 注释解析与清理 |
 | [`shared/textForTts.ts`](../shared/textForTts.ts) | Markdown → 朗读文本 |
