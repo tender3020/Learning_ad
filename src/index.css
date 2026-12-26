@@ -1264,6 +1264,11 @@ html.reading-chrome-move .study-content-scroll {
   margin: 0 0 1rem;
 }
 
+/* 只缩进正文段落；列表、引用块里的段落保持顶格 */
+.reading-first-line-indent .markdown-body.reading > .reading-p {
+  text-indent: 2em;
+}
+
 .markdown-body.reading .reading-ul,
 .markdown-body.reading .reading-ol {
   font-size: var(--reading-font-size);

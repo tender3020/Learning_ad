@@ -254,14 +254,14 @@ flowchart TB
 
 ## 八、主链路 6：阅读体验（Study UI）
 
-**需求**：H2 章节卡片、目录、字号/行距/专注模式、滚动进度、30 分钟休息提醒、移动端 Mermaid 滚动稳定。
+**需求**：H2 章节卡片、目录、字号/行距/首行缩进/专注模式、滚动进度、30 分钟休息提醒、移动端 Mermaid 滚动稳定。
 
 | 组件 | 职责 |
 |------|------|
 | [`ReadingShell.tsx`](../src/components/reading/ReadingShell.tsx) | 阅读容器、进度条 ref |
 | [`ReadingMarkdown.tsx`](../src/components/reading/ReadingMarkdown.tsx) | 按 H2 切分 → SectionCard |
 | [`ReadingToc.tsx`](../src/components/reading/ReadingToc.tsx) | 目录，IntersectionObserver 高亮 |
-| [`ReadingToolbar.tsx`](../src/components/reading/ReadingToolbar.tsx) | 字号、行距、专注模式 |
+| [`ReadingToolbar.tsx`](../src/components/reading/ReadingToolbar.tsx) | 字号、行距、字体、首行缩进/顶格、背景、专注模式 |
 | [`QuizRenderer.tsx`](../src/components/quiz/QuizRenderer.tsx) | 解析 quiz 注释块 |
 | [`MarkdownRenderer.tsx`](../src/components/markdown/MarkdownRenderer.tsx) | KaTeX + Mermaid + 图片 |
 
