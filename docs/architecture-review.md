@@ -142,7 +142,7 @@ generation（已实现，前端未使用）
 |------|------|------|
 | Zustand | `localStorage: yizhi_learning_state_{userId}` | currentPlanId、currentDay、outline、goal |
 | React Query | 内存 + 5min staleTime | 服务端 plans、content、mastery 等 |
-| 本地 prefs | `yizhi-reading-prefs` | 阅读模式、字号、行距、专注模式 |
+| 本地 prefs | `yizhi-reading-prefs` | 阅读模式、字号、行距、字体、首行缩进、专注模式 |
 | 主题 | `yizhi_settings` | dark/light |
 | Token | `yizhi_token` | JWT |
 

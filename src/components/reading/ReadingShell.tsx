@@ -1,5 +1,5 @@
 import { memo, type CSSProperties, type RefObject } from "react";
-import type { ReadingFontSize, ReadingLineHeight, ReadingMode } from "@/hooks/useReadingPrefs";
+import type { ReadingFirstLine, ReadingFontSize, ReadingLineHeight, ReadingMode } from "@/hooks/useReadingPrefs";
 import { readingFontStack, type ReadingFontFamily } from "@/lib/reading-fonts";
 
 type ReadingShellProps = {
@@ -7,6 +7,7 @@ type ReadingShellProps = {
   fontSize: ReadingFontSize;
   lineHeight: ReadingLineHeight;
   fontFamily: ReadingFontFamily;
+  firstLine: ReadingFirstLine;
   progressBarRef?: RefObject<HTMLDivElement | null>;
   breakReminder?: boolean;
   onDismissBreak?: () => void;
@@ -33,11 +34,17 @@ const LINE_HEIGHT_CLASS: Record<ReadingLineHeight, string> = {
   relaxed: "reading-leading-relaxed",
 };
 
+const FIRST_LINE_CLASS: Record<ReadingFirstLine, string> = {
+  indent: "reading-first-line-indent",
+  flush: "reading-first-line-flush",
+};
+
 function ReadingShell({
   mode,
   fontSize,
   lineHeight,
   fontFamily,
+  firstLine,
   progressBarRef,
   breakReminder = false,
   onDismissBreak,
@@ -49,7 +56,7 @@ function ReadingShell({
 
   return (
     <div
-      className={`reading-shell ${MODE_CLASS[mode]} ${FONT_CLASS[fontSize]} ${LINE_HEIGHT_CLASS[lineHeight]}`}
+      className={`reading-shell ${MODE_CLASS[mode]} ${FONT_CLASS[fontSize]} ${LINE_HEIGHT_CLASS[lineHeight]} ${FIRST_LINE_CLASS[firstLine]}`}
       style={style}
     >
       <div className="reading-progress" aria-hidden="true">

@@ -10,6 +10,7 @@ import {
 export type ReadingMode = "app" | "soft-dark" | "warm";
 export type ReadingFontSize = "xs" | "sm" | "md" | "lg" | "xl";
 export type ReadingLineHeight = "tight" | "normal" | "relaxed";
+export type ReadingFirstLine = "indent" | "flush";
 export type { ReadingFontFamily };
 export { READING_FONT_LABELS };
 
@@ -18,6 +19,7 @@ export type ReadingPrefs = {
   fontSize: ReadingFontSize;
   lineHeight: ReadingLineHeight;
   fontFamily: ReadingFontFamily;
+  firstLine: ReadingFirstLine;
   focusMode: boolean;
 };
 
@@ -28,6 +30,7 @@ const DEFAULT_PREFS: ReadingPrefs = {
   fontSize: "md",
   lineHeight: "relaxed",
   fontFamily: "system",
+  firstLine: "flush",
   focusMode: true,
 };
 
@@ -45,7 +48,12 @@ export const READING_LEADING_LABELS: Record<ReadingLineHeight, string> = {
   relaxed: "宽松",
 };
 
-function loadPrefs(): ReadingPrefs {
+export const READING_FIRST_LINE_LABELS: Record<ReadingFirstLine, string> = {
+  indent: "首行缩进",
+  flush: "首行顶格",
+};
+
+export function loadPrefs(): ReadingPrefs {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
@@ -60,11 +68,16 @@ function loadPrefs(): ReadingPrefs {
     const fontFamily = isReadingFontId(parsed.fontFamily)
       ? parsed.fontFamily
       : DEFAULT_PREFS.fontFamily;
+    const firstLine =
+      parsed.firstLine === "indent" || parsed.firstLine === "flush"
+        ? parsed.firstLine
+        : DEFAULT_PREFS.firstLine;
     return {
       mode: parsed.mode ?? DEFAULT_PREFS.mode,
       fontSize,
       lineHeight,
       fontFamily,
+      firstLine,
       focusMode: parsed.focusMode ?? DEFAULT_PREFS.focusMode,
     };
   } catch {

@@ -3,7 +3,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Focus, Type } from "lucide-react";
 import {
   FONT_SIZES,
+  READING_FIRST_LINE_LABELS,
   READING_LEADING_LABELS,
+  type ReadingFirstLine,
   type ReadingFontSize,
   type ReadingLineHeight,
   type ReadingMode,
@@ -18,12 +20,14 @@ type ReadingToolbarProps = {
   fontSize: ReadingFontSize;
   lineHeight: ReadingLineHeight;
   fontFamily: ReadingFontFamily;
+  firstLine: ReadingFirstLine;
   focusMode: boolean;
   onChange: (patch: {
     mode?: ReadingMode;
     fontSize?: ReadingFontSize;
     lineHeight?: ReadingLineHeight;
     fontFamily?: ReadingFontFamily;
+    firstLine?: ReadingFirstLine;
     focusMode?: boolean;
   }) => void;
   onFontFamilyChange?: (fontFamily: ReadingFontFamily) => Promise<void> | void;
@@ -37,6 +41,7 @@ const MODES: { id: ReadingMode; label: string; swatch: string }[] = [
 ];
 
 const LEADINGS: ReadingLineHeight[] = ["tight", "normal", "relaxed"];
+const FIRST_LINES: ReadingFirstLine[] = ["indent", "flush"];
 
 export function ReadingSettingsButton({
   onClick,
@@ -60,7 +65,7 @@ export function ReadingSettingsButton({
   );
 }
 
-/** 微信读书式底部阅读设置：字号、行距、字体、背景 */
+/** 微信读书式底部阅读设置：字号、行距、字体、首行缩进、背景 */
 export default function ReadingToolbar({
   open,
   onOpenChange,
@@ -68,6 +73,7 @@ export default function ReadingToolbar({
   fontSize,
   lineHeight,
   fontFamily,
+  firstLine,
   focusMode,
   onChange,
   onFontFamilyChange,
@@ -147,6 +153,23 @@ export default function ReadingToolbar({
               />
             </div>
             {fontError ? <p className="reading-settings-font-hint">{fontError}</p> : null}
+
+            <div className="reading-settings-row">
+              <span className="reading-settings-label">段落</span>
+              <div className="reading-settings-seg">
+                {FIRST_LINES.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={firstLine === id}
+                    className={`reading-settings-seg__btn ${firstLine === id ? "is-active" : ""}`}
+                    onClick={() => onChange({ firstLine: id })}
+                  >
+                    {READING_FIRST_LINE_LABELS[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="reading-settings-row">
               <span className="reading-settings-label">背景</span>

@@ -817,6 +817,7 @@ export default function Study() {
                       fontSize={readingPrefs.fontSize}
                       lineHeight={readingPrefs.lineHeight}
                       fontFamily={readingPrefs.fontFamily}
+                      firstLine={readingPrefs.firstLine}
                       progressBarRef={progressBarRef}
                       breakReminder={showBreakReminder && !breakDismissed}
                       onDismissBreak={handleDismissBreak}
@@ -920,6 +921,7 @@ export default function Study() {
           fontSize={readingPrefs.fontSize}
           lineHeight={readingPrefs.lineHeight}
           fontFamily={readingPrefs.fontFamily}
+          firstLine={readingPrefs.firstLine}
           focusMode={readingPrefs.focusMode}
           onChange={setReadingPrefs}
           onFontFamilyChange={setFontFamily}
