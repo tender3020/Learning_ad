@@ -665,7 +665,7 @@ export default function Study() {
   }
 
   return (
-    <div className={`h-full flex relative ${readingPrefs.focusMode ? "study-focus-mode" : ""}`}>
+    <div className={`h-full flex relative desk:overflow-hidden ${readingPrefs.focusMode ? "study-focus-mode" : ""}`}>
       {/* ===== 桌面端侧边大纲 (md 及以上) ===== */}
       <div className={`study-desktop-sidebar hidden desk:flex w-60 lg:w-64 h-full liquid-glass border-r border-token-surface z-10 flex-col flex-shrink-0 ${readingPrefs.focusMode ? "study-sidebar-dim" : ""}`}>
         <div className="p-4 border-b border-token-surface">
