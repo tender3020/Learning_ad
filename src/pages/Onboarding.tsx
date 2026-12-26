@@ -7,7 +7,7 @@ import { aiService } from "@/services/aiService";
 import { TYPE_LABELS, type LearningType } from "@shared/typeEngine";
 import type { OutlineItem } from "@shared/outlineTypes";
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
-import WireframeSphere from "@/components/3d/WireframeSphere";
+import WireframeSphere from "@/components/3d/LazyWireframeSphere";
 import MathText from "@/components/markdown/MathText";
 import {
   Sparkles,

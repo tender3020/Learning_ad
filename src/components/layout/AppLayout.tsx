@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
 import { motion, AnimatePresence } from "framer-motion";
 import MobileMenuDrawer from "@/components/layout/MobileMenuDrawer";
 import SwipeCloseSheet from "@/components/layout/SwipeCloseSheet";
-import Progress from "@/pages/Progress";
+import PageLoader from "@/components/PageLoader";
 import { useIsDesk } from "@/lib/layout-mode";
 import { useVisualViewportCss } from "@/hooks/useVisualViewportCss";
 import {
@@ -16,6 +16,8 @@ import {
   Menu,
   ChevronLeft,
 } from "lucide-react";
+
+const Progress = lazy(() => import("@/pages/Progress"));
 
 const navItems = [
   { path: "/today", label: "今日", icon: Sun },
@@ -198,7 +200,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
         >
           <div className="app-mobile-chrome-offset" aria-hidden />
           <div className="flex-1 overflow-y-auto min-h-0" style={{ WebkitOverflowScrolling: "touch" }}>
-            <Progress />
+            <Suspense fallback={<PageLoader />}>
+              <Progress />
+            </Suspense>
           </div>
         </SwipeCloseSheet>
       </div>

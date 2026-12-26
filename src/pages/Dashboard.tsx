@@ -6,7 +6,7 @@ import { setNativeTextMenuEnabled } from "@/lib/nativeTextMenu";
 import { trpc } from "@/providers/trpc";
 import { useAuth } from "@/hooks/useAuth";
 import { useLearningStore } from "@/stores/useLearningStore";
-import WireframeSphere from "@/components/3d/WireframeSphere";
+import WireframeSphere from "@/components/3d/LazyWireframeSphere";
 import PlanItem from "@/components/PlanItem";
 import {
   Target,

@@ -1,14 +1,17 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
 import { useThemeSync } from "@/lib/theme";
 import AppLayout from "@/components/layout/AppLayout";
-import Login from "./pages/Login";
-import NotFound from "./pages/NotFound";
-import Onboarding from "./pages/Onboarding";
-import Dashboard from "./pages/Dashboard";
-import Study from "./pages/Study";
-import Progress from "./pages/Progress";
-import Settings from "./pages/Settings";
+import PageLoader from "@/components/PageLoader";
+
+const Login = lazy(() => import("./pages/Login"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const Onboarding = lazy(() => import("./pages/Onboarding"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Study = lazy(() => import("./pages/Study"));
+const Progress = lazy(() => import("./pages/Progress"));
+const Settings = lazy(() => import("./pages/Settings"));
 
 function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -31,7 +34,11 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
-  return <AppLayout>{children}</AppLayout>;
+  return (
+    <AppLayout>
+      <Suspense fallback={<PageLoader />}>{children}</Suspense>
+    </AppLayout>
+  );
 }
 
 function LoginRouteGuard() {
@@ -49,7 +56,11 @@ function LoginRouteGuard() {
     return <Navigate to="/today" replace />;
   }
 
-  return <Login />;
+  return (
+    <Suspense fallback={null}>
+      <Login />
+    </Suspense>
+  );
 }
 
 export default function App() {
@@ -86,7 +97,7 @@ export default function App() {
           <Settings />
         </AuthenticatedLayout>
       } />
-      <Route path="*" element={<NotFound />} />
+      <Route path="*" element={<Suspense fallback={null}><NotFound /></Suspense>} />
     </Routes>
   );
 }
