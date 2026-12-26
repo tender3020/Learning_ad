@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/providers/trpc";
 import { useLearningStore } from "@/stores/useLearningStore";
 import { aiService } from "@/services/aiService";
-import { TYPE_LABELS, type LearningType } from "@shared/typeEngine";
+import { LEARNING_TYPES, TYPE_LABELS, type LearningType, type TypeDetection } from "@shared/typeEngine";
 import type { OutlineItem } from "@shared/outlineTypes";
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
 import WireframeSphere from "@/components/3d/WireframeSphere";
@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 
 type Difficulty = "basic" | "intermediate" | "advanced" | "expert";
-type Step = "welcome" | "input" | "detecting_type" | "generating_quiz" | "assessing" | "generating_plan" | "outline_preview" | "complete" | "limit";
+type Step = "welcome" | "input" | "detecting_type" | "confirm_type" | "generating_quiz" | "assessing" | "generating_plan" | "outline_preview" | "complete" | "limit";
 
 interface QuizQuestion {
   id?: number;
@@ -89,7 +89,7 @@ export default function Onboarding() {
 
   // 学习类型检测
   const [detectedType, setDetectedType] = useState<LearningType>("abstract_logic");
-  const [typeReason, setTypeReason] = useState("");
+  const [detection, setDetection] = useState<TypeDetection | null>(null);
 
   // 用于 complete 页面显示
   const finalGoal = selectedGoal || goalInput;
@@ -120,7 +120,7 @@ export default function Onboarding() {
     if (!canCreate) { setStep("limit"); } else { setStep("input"); }
   };
 
-  // ============ Step 2: 提交目标 → 生成评估题 ============
+  // ============ Step 2: 提交目标 → 识别类型，由用户确认 ============
   const handleSubmitGoal = async () => {
     if (!finalGoal.trim()) return;
     setQuizError("");
@@ -128,23 +128,33 @@ export default function Onboarding() {
     setStep("detecting_type");
 
     try {
-      // 1. AI 检测学习类型
-      const { type, reason } = await aiService.detectLearningType(finalGoal);
-      setDetectedType(type);
-      setTypeReason(reason);
+      const result = await aiService.detectLearningType(finalGoal);
+      setDetection(result);
+      setDetectedType(result.type);
+      setStep("confirm_type");
+    } catch (err) {
+      console.error("类型识别失败:", err);
+      setQuizError("学习类型识别失败，请重试");
+      setStep("input");
+    }
+  };
 
-      // 2. 生成评估题（使用检测到的类型）
-      setStep("generating_quiz");
-      const questions = await aiService.generateAssessmentQuestions(finalGoal, type);
+  // ============ 确认类型 → 生成评估题 ============
+  const handleConfirmType = async () => {
+    setQuizError("");
+    setStep("generating_quiz");
 
-      // 3. 创建评估记录
+    try {
+      const questions = await aiService.generateAssessmentQuestions(finalGoal, detectedType);
+
+      // 创建评估记录
       const { assessmentId: aid } = await createAssessmentMut.mutateAsync({
         planId: 0, goal: finalGoal,
         questions: questions.map((q, i) => ({ ...q, questionIndex: i + 1 })),
       });
       setAssessmentId(aid);
 
-      // 4. 从数据库获取完整题目
+      // 从数据库获取完整题目
       const data = await utils.assessment.getQuestions.fetch({ assessmentId: aid });
       if (data && data.questions.length > 0) {
         setQuizQuestions(data.questions.map((q) => ({
@@ -162,7 +172,7 @@ export default function Onboarding() {
     } catch (err) {
       console.error("流程失败:", err);
       setQuizError("评估题目生成失败，请重试");
-      setStep("input");
+      setStep("confirm_type");
     }
   };
 
@@ -291,6 +301,11 @@ export default function Onboarding() {
     await generateOutline("l1", "assessing");
   };
 
+  // 推荐的类型和备选排在最前面
+  const typeOptions = [
+    ...new Set([detection?.type, detection?.alternative, ...LEARNING_TYPES]),
+  ].filter((type): type is LearningType => !!type);
+
   const currentQ = quizQuestions[currentQIndex];
   const quizProgress = quizQuestions.length > 0 ? ((currentQIndex + (answerSubmitted ? 1 : 0)) / quizQuestions.length) * 100 : 0;
 
@@ -400,6 +415,52 @@ export default function Onboarding() {
           </motion.div>
         )}
 
+        {/* ====== CONFIRM TYPE ====== */}
+        {step === "confirm_type" && detection && (
+          <motion.div key="confirm_type" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+            className="relative z-10 w-full max-w-lg px-4 md:px-6 max-h-full overflow-y-auto py-4">
+            {quizError && (
+              <div role="alert" className="mb-3 p-3 rounded-xl bg-[rgba(255,59,48,0.08)] border border-[rgba(255,59,48,0.15)] text-xs text-[var(--color-danger)] text-center">
+                {quizError}
+              </div>
+            )}
+            <div className="liquid-glass rounded-2xl md:rounded-3xl p-5 md:p-8">
+              <h2 id="confirm-type-title" className="text-lg md:text-2xl font-semibold text-token-primary mb-2">确认学习方式</h2>
+              <p className="text-xs md:text-sm text-token-secondary mb-4">
+                {detection.confidence === "low"
+                  ? `不太确定「${finalGoal}」适合哪种方式，请选最接近的一种`
+                  : `「${finalGoal}」建议用「${TYPE_LABELS[detection.type].name}」方式学习`}
+                {detection.reason ? `：${detection.reason}` : ""}。学习方式决定题目、大纲和正文的写法，创建计划后不能更改。
+              </p>
+              <div role="radiogroup" aria-labelledby="confirm-type-title" className="space-y-1.5 mb-5">
+                {typeOptions.map((type) => (
+                  <button key={type} type="button" role="radio" aria-checked={detectedType === type}
+                    onClick={() => setDetectedType(type)}
+                    className={`choice-chip w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left ${
+                      detectedType === type ? "choice-chip--active" : ""
+                    }`}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{TYPE_LABELS[type].name}</span>
+                      <span className="block text-xs opacity-80">{TYPE_LABELS[type].desc}</span>
+                    </span>
+                    {type === detection.type && detection.confidence !== "low" && <span className="text-xs flex-shrink-0">推荐</span>}
+                    {type === detection.alternative && <span className="text-xs flex-shrink-0">也可以</span>}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-3">
+                <button type="button" onClick={() => setStep("input")} className="btn-ghost flex-1 px-4 py-3 rounded-xl text-sm">
+                  修改目标
+                </button>
+                <button type="button" onClick={handleConfirmType}
+                  className="btn-brand flex-[2] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-medium text-sm">
+                  开始评估 <ArrowRight size={16} />
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
         {/* ====== GENERATING QUIZ ====== */}
         {step === "generating_quiz" && (
           <motion.div key="generating_quiz" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -407,8 +468,7 @@ export default function Onboarding() {
             <Loader2 size={40} className="mx-auto mb-4 text-token-brand animate-spin" />
             <h2 className="text-lg md:text-xl font-semibold text-token-primary mb-2">正在生成评估题目...</h2>
             <p className="text-sm text-token-secondary">
-              已识别为「{TYPE_LABELS[detectedType]?.name || ""}」模式
-              {typeReason ? ` · ${typeReason}` : ""}
+              按「{TYPE_LABELS[detectedType].name}」方式出题
             </p>
           </motion.div>
         )}

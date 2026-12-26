@@ -1,6 +1,7 @@
 import {
   type LearningType,
-  parseTypeFromAIResponse,
+  type TypeDetection,
+  parseTypeDetection,
   getOutlineTokensPerDay,
 } from "@shared/typeEngine";
 import { allocatePhases, type AllocatedPhase } from "@shared/outlinePhases";
@@ -24,54 +25,57 @@ export type AssessmentQuestion = {
   difficulty: "basic" | "intermediate" | "advanced" | "expert";
 };
 
-export async function detectLearningType(
-  goal: string,
-  userId?: number,
-): Promise<{ type: LearningType; reason: string }> {
+const DETECT_FAILED: TypeDetection = {
+  type: "abstract_logic",
+  confidence: "low",
+  alternative: null,
+  reason: "自动识别没有成功",
+};
+
+export async function detectLearningType(goal: string, userId?: number): Promise<TypeDetection> {
   const startedAt = Date.now();
   const assembled = await assemblePrompt(null, "detect", { goal });
   if (!assembled) {
     throw new Error("类型判定 Prompt 未配置：请在 prompt_templates 中配置 purpose=detect 的模板");
   }
 
-  const response = await chatCompletion({
-    messages: [
-      { role: "system", content: assembled.system },
-      { role: "user", content: assembled.user || `学习目标：${goal}\n只输出一行：编号|英文名|理由` },
-    ],
-    temperature: assembled.temperature,
-    max_tokens: assembled.maxTokens,
-  });
-
-  if (!response.ok) {
+  const log = (fields: { status: "success" | "failed"; typeKey?: string; outputRaw?: string; errorMessage?: string }) =>
     void logAIGeneration({
-      userId, taskType: "detect", status: "failed",
-      templateId: assembled?.templateId, templateVersion: assembled?.version,
-      inputVars: { goal }, errorMessage: `HTTP ${response.status}`, durationMs: Date.now() - startedAt,
+      userId, taskType: "detect", ...fields,
+      templateId: assembled.templateId, templateVersion: assembled.version,
+      inputVars: { goal }, durationMs: Date.now() - startedAt,
     });
-    return { type: "abstract_logic", reason: "默认类型" };
+
+  let content: string;
+  try {
+    const response = await chatCompletion(
+      {
+        messages: [
+          { role: "system", content: assembled.system },
+          { role: "user", content: assembled.user || `学习目标：${goal}\n按规定格式只输出一行。` },
+        ],
+        temperature: assembled.temperature,
+        max_tokens: assembled.maxTokens,
+      },
+      { signal: abortAfter(30_000) },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    content = data.choices?.[0]?.message?.content || "";
+  } catch (error) {
+    log({ status: "failed", errorMessage: error instanceof Error ? error.message : "请求异常" });
+    return DETECT_FAILED;
   }
 
-  const data = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const content = data.choices?.[0]?.message?.content || "";
-  const type = parseTypeFromAIResponse(content);
-  const parts = content.split("|");
-  const reason =
-    parts.length >= 3
-      ? parts[2].trim()
-      : parts.length >= 2
-        ? parts[1].trim()
-        : "基于关键词匹配";
-
-  void logAIGeneration({
-    userId, taskType: "detect", typeKey: type, status: "success",
-    templateId: assembled?.templateId, templateVersion: assembled?.version,
-    inputVars: { goal }, outputRaw: content, durationMs: Date.now() - startedAt,
-  });
-
-  return { type, reason };
+  const detection = parseTypeDetection(content);
+  if (!detection) {
+    log({ status: "failed", outputRaw: content, errorMessage: "无法识别类型" });
+    return DETECT_FAILED;
+  }
+  log({ status: "success", typeKey: detection.type, outputRaw: content });
+  return detection;
 }
 
 /** 每个补全请求的天数，要保证输出远小于 max_tokens */
@@ -92,7 +96,7 @@ export async function generateOutline(
   userId?: number,
   planId?: number,
 ): Promise<OutlineItem[]> {
-  const phases = allocatePhases(learningType, totalDays);
+  const phases = allocatePhases(learningType, totalDays, { skillLevel, goal });
   let outline = await generateFullOutlineOnce(goal, learningType, skillLevel, totalDays, phases, userId, planId);
 
   // 长计划的输出会撞上 max_tokens，缺的天分批补齐；第二轮只补上一轮仍缺的
@@ -326,7 +330,6 @@ function mergePhaseOutlines(
         phaseOrder: phase.order,
         difficulty: phase.difficulty,
         learningObjective: phase.goal,
-        prerequisites: day > 1 ? String(day - 1) : undefined,
       });
     }
   }
@@ -343,9 +346,7 @@ function normalizeOutlineItem(item: OutlineItem, phase: AllocatedPhase): Outline
     phaseName: item.phaseName || phase.name,
     phaseOrder: item.phaseOrder ?? phase.order,
     difficulty: item.difficulty || phase.difficulty,
-    prerequisites:
-      item.prerequisites ||
-      (item.dayNumber > phase.startDay ? String(item.dayNumber - 1) : undefined),
+    prerequisites: item.prerequisites,
     learningObjective: item.learningObjective || item.goal || phase.goal,
   };
 }
@@ -579,7 +580,6 @@ export type StreamContentMeta = {
   phaseOrder?: number;
   totalDays?: number;
   phaseName?: string;
-  phaseGoal?: string;
   signal?: AbortSignal;
 };
 
@@ -599,7 +599,6 @@ export async function streamContent(
       phaseOrder: meta.phaseOrder,
       totalDays: meta.totalDays,
       phaseName: meta.phaseName,
-      phaseGoal: meta.phaseGoal,
     },
     { dayNumber, phaseOrder: meta.phaseOrder },
   );
