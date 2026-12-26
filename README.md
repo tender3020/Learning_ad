@@ -41,6 +41,20 @@
 | 感知表达型 | `perception` | 绘画、摄影、写作等审美创作 |
 | 实践技艺型 | `practical` | 烹饪、驾驶、急救等操作流程 |
 
+### 网络关联型的 7 个子类
+
+人物、事件、历史、地理、法律、政治、文学（`shared/genres.ts`）。带子类的计划按「一本书」来规划：大纲给每一章定写法、内容范围和悬念，正文照着写并承接前一天。哲学、生物、医学等没有子类，使用通用写法。子类在创建计划时识别，用户可以改选。
+
+`book_frameworks` 表收录各子类代表书的编排框架：`structure`（全书怎样搭）拼进大纲 prompt，`craft`（一章怎样写）拼进正文 prompt，每类最多取 6 本。加一本书只需插入一行，60 秒内生效；把 `is_active` 改成 `false` 可以停用。
+
+```sql
+INSERT INTO book_frameworks (genre, title, author, kind, pattern, structure, craft)
+VALUES ('person', '书名', '作者', 'trade', 'chronological', '全书怎样安排', '一章怎样写');
+
+-- 统计每类书的编排方式
+SELECT genre, pattern, COUNT(*) FROM book_frameworks GROUP BY genre, pattern;
+```
+
 ### Markdown 增强
 
 - **Mermaid**：在代码块中使用 ` ```mermaid ` 标记，支持 flowchart、graph、sequenceDiagram 等，自动适配暗色主题
@@ -99,6 +113,8 @@ flowchart LR
 |------|------|
 | `shared/typeEngine.ts` | 7 类学习类型定义、类型判定结果解析、配图 prompt |
 | `db/seed-prompts.ts` / `db/seed-content-phases.ts` | 判定、评估、大纲、正文的 prompt 源文件，用 `npx tsx db/seed-prompts.ts` 写入数据库 |
+| `shared/genres.ts` | 网络关联型子类的全书分段和章节写法 |
+| `db/seed-genre-prompts.ts` / `db/seed-book-frameworks.ts` | 子类的大纲、正文 prompt 和书籍框架，由 `db/seed-prompts.ts` 一并写入 |
 | `shared/markdownSections.ts` | Markdown H2 章节切分（前后端共用） |
 | `contracts/` | 共享类型与错误码 |
 
@@ -107,8 +123,8 @@ flowchart LR
 ### 核心表
 
 - `users` / `verification_codes` — 手机号登录与验证码
-- `learning_plans` — 学习计划（含 `learningType`、`currentDay`、状态）
-- `learning_outline` — 每日大纲（标题、目标、关键词）
+- `learning_plans` — 学习计划（含 `learningType`、子类 `genre`、`currentDay`、状态）
+- `learning_outline` — 每日大纲（标题、目标、关键词；带子类的计划另有写法、内容范围、悬念）
 - `learning_contents` — 每日 Markdown 内容
 
 ### 学习追踪表
