@@ -31,7 +31,7 @@ function blockSensitivePaths(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [
     blockSensitivePaths(),
     devServer({
@@ -39,7 +39,10 @@ export default defineConfig({
       // /api/* 与 /uploads/* 走 Hono（配图静态文件在 data/uploads）
       exclude: [/^\/(?!api\/|uploads\/).*$/],
     }),
-    inspectAttr(), react()],
+    // 给每个元素加源码位置属性，只供开发时定位
+    command === "serve" && inspectAttr(),
+    react(),
+  ],
   server: {
     port: 3000,
     // 仅开发模式：通过反向代理访问时使用；生产请用 npm run build && npm start
@@ -62,4 +65,4 @@ export default defineConfig({
     outDir: path.resolve(__dirname, "dist/public"),
     emptyOutDir: true,
   },
-});
+}));
