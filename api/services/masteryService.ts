@@ -100,6 +100,11 @@ export async function applyMasteryDelta(db: Db, target: MasteryTarget, delta: Ma
   const { userId, planId, knowledgeName, targetMinutes = 30 } = target;
   const { studyMinutes = 0, questionsAsked = 0, correctAnswers = 0 } = delta;
 
+  const increments = {
+    studyMinutes: sql`${masteryScores.studyMinutes} + ${studyMinutes}`,
+    questionsAsked: sql`${masteryScores.questionsAsked} + ${questionsAsked}`,
+    correctAnswers: sql`${masteryScores.correctAnswers} + ${correctAnswers}`,
+  };
   const existing = await db
     .select({ id: masteryScores.id })
     .from(masteryScores)
@@ -114,19 +119,14 @@ export async function applyMasteryDelta(db: Db, target: MasteryTarget, delta: Ma
 
   let id = existing[0]?.id;
   if (id) {
-    await db
-      .update(masteryScores)
-      .set({
-        studyMinutes: sql`${masteryScores.studyMinutes} + ${studyMinutes}`,
-        questionsAsked: sql`${masteryScores.questionsAsked} + ${questionsAsked}`,
-        correctAnswers: sql`${masteryScores.correctAnswers} + ${correctAnswers}`,
-      })
-      .where(eq(masteryScores.id, id));
+    await db.update(masteryScores).set(increments).where(eq(masteryScores.id, id));
   } else {
-    const result = await db
+    // 并发请求可能抢先插入；LAST_INSERT_ID(id) 让 insertId 返回已有行
+    const [result] = await db
       .insert(masteryScores)
-      .values({ userId, planId, knowledgeName, studyMinutes, questionsAsked, correctAnswers });
-    id = Number(result[0].insertId);
+      .values({ userId, planId, knowledgeName, studyMinutes, questionsAsked, correctAnswers })
+      .onDuplicateKeyUpdate({ set: { id: sql`LAST_INSERT_ID(${masteryScores.id})`, ...increments } });
+    id = result.insertId;
   }
 
   const [[record], quizScore, consecutiveDays] = await Promise.all([
