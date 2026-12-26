@@ -140,7 +140,8 @@ flowchart LR
 | 确认类型 | 接受推荐或改选；网络关联型另选子类（人物、事件、历史、地理、法律、政治、文学或通用） | `Onboarding.tsx` `handleConfirmType` | — | — |
 | 能力评估 | 答 5 题或跳过 | `assessment.create/submitAnswer/complete` | [`assessment-router.ts`](../api/assessment-router.ts) | `assessments`, `assessment_answers` |
 | 建计划 | 确认大纲 | `learning.createPlan` | [`learning-router.ts`](../api/learning-router.ts) | `learning_plans` |
-| 生成大纲 | 自动 | `ai.generateOutline` | 数据库模板 `outline:{type}`（有子类时为 `outline:network_assoc:{genre}`，不存在则回退）+ DeepSeek；各阶段天数由 `allocatePhases` 按水平和语言目标调整；截断时保留完整的天并分批补齐，缺失超过 10% 报错 | — |
+| 全书规划 | 自动，仅带子类的计划；大纲确认页显示推进方式、全书问题、线索和各部目标 | `ai.planBook` | 数据库模板 `outline:network_assoc:{genre}:plan` + DeepSeek；从 [`shared/bookPlan.ts`](../shared/bookPlan.ts) 的推进方式中选一种；重试一次仍失败则返回 null，大纲改用固定分段 | — |
+| 生成大纲 | 自动 | `ai.generateOutline` | 数据库模板 `outline:{type}`（有子类时为 `outline:network_assoc:{genre}`，不存在则回退）+ DeepSeek；各阶段天数由 `allocatePhases` 按水平和语言目标调整；截断时保留完整的天并分批补齐，缺失超过 10% 报错；有全书规划时按分部分批同时生成，再校对各批接缝，按时间推进的书重写年份倒退的章 | — |
 | 存大纲 | 自动 | `learning.saveOutline` | bulk insert | `learning_outline` |
 | 关联评估 | 自动 | `assessment.updatePlanId` | — | 更新 `assessments.planId` |
 
@@ -201,7 +202,7 @@ sequenceDiagram
 | SSE 客户端 | [`src/services/aiService.ts`](../src/services/aiService.ts) `streamContent`；生成状态按计划和天存于 [`useLessonDrafts.ts`](../src/stores/useLessonDrafts.ts)，由 [`useLesson.ts`](../src/hooks/useLesson.ts) 使用 |
 | SSE 服务端 | [`api/boot.ts`](../api/boot.ts) POST `/api/ai/stream` → [`api/services/aiService.ts`](../api/services/aiService.ts) |
 | System prompt | 数据库模板 `content:{type}`（有子类时为 `content:network_assoc:{genre}`，拼入 `book_frameworks` 的写法），由 [`promptService.ts`](../api/services/promptService.ts) 组装；源文件为 [`db/seed-prompts.ts`](../db/seed-prompts.ts) 和 [`db/seed-content-phases.ts`](../db/seed-content-phases.ts) |
-| User prompt | [`shared/contentPrompt.ts`](../shared/contentPrompt.ts) 给出今日信息，带子类的计划另给写法、内容范围、前后悬念和全书目录；服务端 [`learnerContext.ts`](../api/services/learnerContext.ts) 追加已学内容、昨日小结和最近答错的题 |
+| User prompt | [`shared/contentPrompt.ts`](../shared/contentPrompt.ts) 给出今日信息，带子类的计划另给全书问题、线索、主线位置、承接、写法、内容范围、前后悬念和全书目录；服务端 [`learnerContext.ts`](../api/services/learnerContext.ts) 追加已学内容、昨日小结和最近答错的题 |
 | 持久化 | [`api/services/contentService.ts`](../api/services/contentService.ts) `saveLesson` → `learning_contents`；`content.saveContent` 仅为旧版客户端保留 |
 | 状态查询 | `getContent`, `isGenerating`（刷新页面后恢复等待）, `getContentStatuses`, `updateStatus` |
 
