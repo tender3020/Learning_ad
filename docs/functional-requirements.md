@@ -126,9 +126,10 @@ flowchart LR
   Assess -->|是| Quiz5[5 道选择题]
   Assess -->|跳过| Outline
   Quiz5 --> Skill[L1-L5 等级]
-  Skill --> CreatePlan[createPlan]
-  CreatePlan --> Outline[AI 生成大纲]
-  Outline --> SaveOutline[saveOutline]
+  Skill --> Outline[AI 生成大纲]
+  Outline --> Confirm[用户确认]
+  Confirm --> CreatePlan[createPlan]
+  CreatePlan --> SaveOutline[saveOutline]
   SaveOutline --> Done[进入 Dashboard]
 ```
 
@@ -136,14 +137,14 @@ flowchart LR
 |------|----------|----------|---------|----------|
 | 类型判定 | 提交目标 | `ai.detectLearningType` | [`aiService.detectLearningType`](../api/services/aiService.ts) + [`typeEngine.getTypeDetectionPrompt`](../shared/typeEngine.ts) | — |
 | 能力评估 | 答 5 题或跳过 | `assessment.create/submitAnswer/complete` | [`assessment-router.ts`](../api/assessment-router.ts) | `assessments`, `assessment_answers` |
-| 建计划 | 选天数 | `learning.createPlan` | [`learning-router.ts`](../api/learning-router.ts) | `learning_plans` |
-| 生成大纲 | 自动 | `ai.generateOutline` | `getTypeOutlinePrompt` + DeepSeek | — |
+| 建计划 | 确认大纲 | `learning.createPlan` | [`learning-router.ts`](../api/learning-router.ts) | `learning_plans` |
+| 生成大纲 | 自动 | `ai.generateOutline` | `getTypeOutlinePrompt` + DeepSeek；截断时保留完整的天并分批补齐，缺失超过 10% 报错 | — |
 | 存大纲 | 自动 | `learning.saveOutline` | bulk insert | `learning_outline` |
 | 关联评估 | 自动 | `assessment.updatePlanId` | — | 更新 `assessments.planId` |
 
 **约束**：
 
-- 最多 **7 个** 并行 active 计划（Onboarding + Dashboard 校验）
+- 最多 **7 个** 并行 active 计划（服务端 `createPlan` 校验，前端提前提示）
 - **7 类学习引擎**定义于 [`shared/typeEngine.ts`](../shared/typeEngine.ts)：`abstract_logic` / `operation_logic` / `language` / `network_assoc` / `model_apply` / `perception` / `practical`
 
 **能力等级 L1–L5** 后续影响：大纲难度、每日内容 system prompt（`getTypeSystemPrompt`）。
@@ -159,10 +160,10 @@ flowchart LR
 | 列表 | `trpc.learning.getPlans` | `learningRouter.getPlans` | 按 userId 查全部计划 |
 | 切换 | `useLearningStore.restoreFromDB` + `getOutline` | — | 本地状态 + 拉大纲 |
 | 完成 | `learning.completePlan` | status → `completed` | |
-| 删除 | `learning.deletePlan` | 级联删 outline/content/quiz/mastery/qa/assessment | |
+| 删除 | `learning.deletePlan` | 事务内级联删除全部关联数据，并清理配图文件 | |
 | 新建 | 跳转 `/onboarding` | — | |
 
-**注意**：`learning.updateProgress`（同步 DB 的 `currentDay`）**已实现但前端未调用**；当前「当前第几天」主要由 `useLearningStore.currentDay` + localStorage 维护。
+**两个「当前天」**：DB 的 `learning_plans.current_day` 是学习进度，当前天有课程后由 Study 调用 `learning.updateProgress` 推进，服务端限制最多比已生成课程数多一天；`useLearningStore.currentDay` 只表示正在查看哪一天。
 
 ---
 
@@ -176,29 +177,30 @@ sequenceDiagram
   participant SSE as /api/ai/stream
   participant AI as aiService
   participant DS as DeepSeek
-  participant CR as content-router
+  participant CR as contentService
   participant Img as contentImageService
 
-  S->>SSE: streamContent(prompt, type, skillLevel)
+  S->>SSE: streamContent(planId, dayNumber, prompt, …)
   SSE->>AI: streamContent
   AI->>DS: chatCompletion stream
-  DS-->>S: token by token (SSE)
+  DS-->>S: token by token（relaySse 转发）
   S->>S: 实时渲染 Markdown
-  S->>CR: saveContent
+  SSE->>CR: saveLesson（浏览器断开也执行）
   CR->>CR: UPSERT learning_contents
+  SSE-->>S: done 事件
   CR-->>Img: runIllustrationJob (async)
-  Img-->>CR: 更新 markdownContent
-  S->>CR: poll getContent (15s x 12)
+  Img-->>CR: 正文未变时更新 markdownContent
+  S->>CR: 每 15s 刷新 getContent，最多 3 分钟
 ```
 
 | 环节 | 关键文件 |
 |------|----------|
 | 触发生成 | [`Study.tsx`](../src/pages/Study.tsx) `handleGenerateContent` |
-| SSE 客户端 | [`src/services/aiService.ts`](../src/services/aiService.ts) `streamContent` |
+| SSE 客户端 | [`src/services/aiService.ts`](../src/services/aiService.ts) `streamContent`；生成状态按计划和天存于 [`useLessonDrafts.ts`](../src/stores/useLessonDrafts.ts)，由 [`useLesson.ts`](../src/hooks/useLesson.ts) 使用 |
 | SSE 服务端 | [`api/boot.ts`](../api/boot.ts) POST `/api/ai/stream` → [`api/services/aiService.ts`](../api/services/aiService.ts) |
 | Prompt | [`shared/typeEngine.ts`](../shared/typeEngine.ts) `getTypeSystemPrompt(learningType, skillLevel)` |
-| 持久化 | [`api/content-router.ts`](../api/content-router.ts) `saveContent` → `learning_contents` |
-| 状态查询 | `getContent`, `getContentStatuses`, `updateStatus` |
+| 持久化 | [`api/services/contentService.ts`](../api/services/contentService.ts) `saveLesson` → `learning_contents`；`content.saveContent` 仅为旧版客户端保留 |
+| 状态查询 | `getContent`, `isGenerating`（刷新页面后恢复等待）, `getContentStatuses`, `updateStatus` |
 
 **生成内容结构**（AI prompt 约定）：
 
@@ -213,11 +215,11 @@ sequenceDiagram
 
 ## 七、主链路 5：智能配图
 
-**需求**：`saveContent` 后自动、仅首次配图；每天最多 2–3 张；场景用万相 PNG，概念/流程用 Mermaid 内联；图片存本地磁盘，不提交 Git。
+**需求**：课程保存后自动、仅首次配图；每天最多 2–3 张；场景用万相 PNG，概念/流程用 Mermaid 内联；图片存本地磁盘，不提交 Git。
 
 ```mermaid
 flowchart TB
-  Save[saveContent] --> Job[runIllustrationJob]
+  Save[saveLesson] --> Job[runIllustrationJob]
   Job --> Skip{已有 3:2 图?}
   Skip -->|是| End[跳过]
   Skip -->|否| Extract[extractIllustrationPlans]
@@ -232,19 +234,19 @@ flowchart TB
 
 | 环节 | 文件 |
 |------|------|
-| 编排 | [`api/content-router.ts`](../api/content-router.ts) `runIllustrationJob` |
+| 编排 | [`api/services/contentService.ts`](../api/services/contentService.ts) `runIllustrationJob` |
 | 核心逻辑 | [`api/services/contentImageService.ts`](../api/services/contentImageService.ts) `generateContentIllustrations` |
 | 锚点解析 | [`shared/illustrationMarkers.ts`](../shared/illustrationMarkers.ts)、[`shared/markdownSections.ts`](../shared/markdownSections.ts) |
 | 配额/媒介 | [`shared/typeEngine.ts`](../shared/typeEngine.ts) `applyIllustrationQuotas`, `getImageMediumForSection` |
 | 万相 | [`api/lib/wanxiang-image.ts`](../api/lib/wanxiang-image.ts) |
 | 可选校验 | [`api/lib/image-validation.ts`](../api/lib/image-validation.ts) (qwen-vl) |
 | Mermaid 清洗 | [`api/lib/mermaid-sanitize.ts`](../api/lib/mermaid-sanitize.ts) |
-| 存储路径 | `data/uploads/content-images/{planId}/{dayNumber}/{n}.png` |
+| 存储路径 | `data/uploads/content-images/{planId}/{dayNumber}/{批次}-{n}.png` |
 | 静态访问 | [`api/boot.ts`](../api/boot.ts) `/uploads/*` |
 | 前端渲染 | [`MarkdownRenderer.tsx`](../src/components/markdown/MarkdownRenderer.tsx) + [`MermaidDiagram.tsx`](../src/components/markdown/MermaidDiagram.tsx) |
 | 标记清理 | 后端 job 完成后 + 前端渲染时 `stripIllustrationMarkers` |
 
-**客户端等待配图**：Study 在 `saveContent` 成功后每 15 秒轮询 `getContent`，最多 12 次。
+**客户端等待配图**：课程保存后每 15 秒刷新 `getContent`，配图写回或满 3 分钟后停止。
 
 **已移除**：「重新配图」按钮与 `generateIllustrations` tRPC（仅首次自动配图）。
 
@@ -263,7 +265,7 @@ flowchart TB
 | [`QuizRenderer.tsx`](../src/components/quiz/QuizRenderer.tsx) | 解析 quiz 注释块 |
 | [`MarkdownRenderer.tsx`](../src/components/markdown/MarkdownRenderer.tsx) | KaTeX + Mermaid + 图片 |
 
-**天数切换**：`goToDay(day)` → 更新 store → 拉 `getContent` + `qa.getHistory`（不自动写 DB `currentDay`）。
+**天数切换**：`goToDay(day)` → 更新 store → 拉 `getContent` + `qa.getHistory`；当天已有课程时才推进 DB 进度。
 
 ---
 
@@ -276,7 +278,7 @@ Study.handleAskQuestion
   → fetch POST /api/ai/qa/stream
     → qaService.prepareQARequest (无内容则 412)
     → aiService.streamQAWithContext
-    → pipeQAStreamWithSave → qa_history + recordQAMastery
+    → relaySse → qa_history + applyMasteryDelta（浏览器断开也保存）
 ```
 
 | 模块 | 文件 |
@@ -333,7 +335,7 @@ MasteryScore = min(100, round(
 
 | 输入来源 | API | 触发时机 |
 |----------|-----|----------|
-| 学习时长 | `mastery.recordStudy` | Study 页卸载时 |
+| 学习时长 | `mastery.recordStudy` | `useStudyTimer`：页面可见且有课程时计时，每 5 分钟及切换天、隐藏、离开时上报，同时写入 `study_sessions` |
 | 问答次数 | `recordQAMastery` | QA 流结束 |
 | 答题 | `mastery.submitQuiz` | Quiz 提交 |
 | 展示 | `mastery.getScores`, `getStats` | Progress 页 |
@@ -382,7 +384,7 @@ erDiagram
 | `auth` | me, logout | useAuth |
 | `user` | me, updateProfile | Settings |
 | `ai` | detectLearningType, generateOutline, generateAssessmentQuestions, ask | Onboarding |
-| `learning` | createPlan, getPlans, getPlan, saveOutline, getOutline, completePlan, deletePlan, **updateProgress** | 除 updateProgress 外均用 |
+| `learning` | createPlan, getPlans, getPlan, saveOutline, getOutline, completePlan, deletePlan, **updateProgress** | 均用 |
 | `content` | getContent, saveContent, getContentStatuses, updateStatus | Study |
 | `qa` | askAndAnswer, ask, saveAnswer, getHistory, getRecentQuestions | Study, Progress |
 | `mastery` | recordStudy, recordQA, submitQuiz, getScores, getStats | Study, Progress |
@@ -425,11 +427,9 @@ flowchart TB
 
 ## 十六、已知设计缺口（已实现 API、未接 UI）
 
-1. **`learning.updateProgress`** — DB `currentDay` 不同步，仅靠 localStorage
-2. **`generation-router`** — 生成任务追踪表存在，前端无消费
-3. **`study_sessions` 表** — schema 有，主要逻辑走 `mastery.recordStudy`
-4. **配图** — 新部署/clone 后本地 PNG 不存在，需重新生成或备份 `data/uploads/`
-5. **无传统管理端** — 运营换图/改内容不走 CMS，内容全由 AI 管线驱动
+1. **`generation-router`** — 生成任务追踪表存在，前端无消费
+2. **配图** — 新部署/clone 后本地 PNG 不存在，需重新生成或备份 `data/uploads/`
+3. **无传统管理端** — 运营换图/改内容不走 CMS，内容全由 AI 管线驱动
 
 ---
 
