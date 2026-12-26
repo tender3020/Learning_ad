@@ -737,7 +737,7 @@ export const TEMPLATES: TemplateSeed[] = [
     responseFormat: "stream",
     items: buildContentTemplateItems(typeKey),
   })),
-  // 网络关联型子类的大纲与正文模板 × 7
+  // 网络关联型子类的全书规划、大纲与正文模板 × 7
   ...GENRE_TEMPLATES,
 ];
 

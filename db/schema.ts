@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/mysql-core";
+import type { BookPlan } from "../shared/bookPlan";
 
 // Users table - 手机号登录
 export const users = mysqlTable("users", {
@@ -56,6 +57,8 @@ export const learningPlans = mysqlTable("learning_plans", {
   learningType: varchar("learning_type", { length: 30 }).default("abstract_logic").notNull(),
   /** 网络关联型的子类（见 shared/genres.ts）；空值按通用写法生成 */
   genre: varchar("genre", { length: 30 }),
+  /** 全书结构（见 shared/bookPlan.ts），与大纲一起保存 */
+  bookPlan: json("book_plan").$type<BookPlan>(),
   skillLevel: varchar("skill_level", { length: 10 }).default("l1").notNull(),
   currentDay: int("current_day").default(1).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -82,7 +85,8 @@ export const learningOutline = mysqlTable("learning_outline", {
   difficulty: mysqlEnum("difficulty", ["basic", "intermediate", "advanced"]),
   prerequisites: text("prerequisites"),
   learningObjective: text("learning_objective"),
-  /** 以下三列只有带子类的计划才有：本章写法、写哪一段、留给下一章的悬念 */
+  /** 以下几列只有带子类的计划才有：在主线上的位置、本章写法、写哪一段、留给下一章的悬念 */
+  anchor: varchar("anchor", { length: 100 }),
   chapterForm: varchar("chapter_form", { length: 50 }),
   beat: text("beat"),
   hook: text("hook"),

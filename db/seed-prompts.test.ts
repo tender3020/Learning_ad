@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LEARNING_TYPES } from "@shared/typeEngine";
-import { GENRE_KEYS, GENRES, genreTypeKey } from "@shared/genres";
+import { bookPlanTypeKey, GENRE_KEYS, GENRES, genreTypeKey } from "@shared/genres";
 import { getPhaseTemplates } from "@shared/outlinePhases";
 import { ALL_COMPONENTS, TEMPLATES } from "./seed-prompts";
 import { BOOK_FRAMEWORKS } from "./seed-book-frameworks";
@@ -57,6 +57,10 @@ describe("Prompt 种子", () => {
     expect(content).toContain("【准确性");
     expect(content).not.toContain("必写");
     if (content.includes("mermaid")) expect(content).toContain("【Mermaid 语法要求】");
+
+    const plan = contentParts(bookPlanTypeKey(genre), "outline").join("\n\n");
+    expect(plan).toContain("{{orderOptions}}");
+    expect(outline).toContain("{{bookSpine}}");
   });
 });
 

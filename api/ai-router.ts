@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
 import { GENRE_KEYS, resolveGenre } from "@shared/genres";
+import { resolveBookPlan } from "@shared/bookPlan";
 import * as ai from "./services/aiService";
+import { bookPlanSchema, planBook } from "./services/bookPlanService";
 
 const learningTypeSchema = z.enum([
   "abstract_logic",
@@ -18,6 +20,20 @@ export const aiRouter = createRouter({
     .input(z.object({ goal: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => ai.detectLearningType(input.goal, ctx.user.id)),
 
+  /** 网络关联型子类在列章节之前先定全书结构；定不出来时返回 null，大纲改用固定分段 */
+  planBook: authedQuery
+    .input(
+      z.object({
+        goal: z.string().min(1),
+        totalDays: z.number().int().min(1).max(365),
+        genre: z.enum(GENRE_KEYS),
+        skillLevel: z.string().default("l1"),
+      }),
+    )
+    .mutation(async ({ ctx, input }) =>
+      planBook(input.goal, input.totalDays, input.genre, input.skillLevel, ctx.user.id),
+    ),
+
   generateOutline: authedQuery
     .input(
       z.object({
@@ -25,21 +41,24 @@ export const aiRouter = createRouter({
         totalDays: z.number().int().min(1).max(365),
         learningType: learningTypeSchema.default("abstract_logic"),
         genre: z.enum(GENRE_KEYS).nullish(),
+        bookPlan: bookPlanSchema.nullish(),
         skillLevel: z.string().default("l1"),
         planId: z.number().optional(),
       }),
     )
-    .mutation(async ({ ctx, input }) =>
-      ai.generateOutline(
+    .mutation(async ({ ctx, input }) => {
+      const genre = resolveGenre(input.learningType, input.genre);
+      return ai.generateOutline(
         input.goal,
         input.totalDays,
         input.learningType,
         input.skillLevel,
         ctx.user.id,
         input.planId,
-        resolveGenre(input.learningType, input.genre),
-      ),
-    ),
+        genre,
+        resolveBookPlan(genre, input.bookPlan),
+      );
+    }),
 
   generateAssessmentQuestions: authedQuery
     .input(

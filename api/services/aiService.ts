@@ -4,11 +4,13 @@ import {
   parseTypeDetection,
   getOutlineTokensPerDay,
 } from "@shared/typeEngine";
+import { findOutOfOrderDays, formatBookSpine, getBookOrder, type BookPlan } from "@shared/bookPlan";
 import { GENRES, genreTypeKey, type Genre } from "@shared/genres";
 import { allocatePhases, type AllocatedPhase } from "@shared/outlinePhases";
 import { validateOutline } from "@shared/outlineValidation";
 import type { OutlineItem } from "@shared/outlineTypes";
 import { chatCompletion, STREAM_TIMEOUT_MS } from "../lib/deepseek";
+import { splitChapters, stitchChapters, type ChapterBatch } from "./bookPlanService";
 import { parseOutlineJson } from "./outlineParser";
 import { assemblePrompt, logAIGeneration } from "./promptService";
 
@@ -82,6 +84,8 @@ export async function detectLearningType(goal: string, userId?: number): Promise
 
 /** 每个补全请求的天数，要保证输出远小于 max_tokens */
 const REPAIR_BATCH_DAYS = 25;
+/** 有全书结构时，章节按分部分批同时生成，每批最多这么多章 */
+const CHAPTER_BATCH = 15;
 /** 允许用阶段默认主题填充的比例，超过则报错，不能把模板当成功结果 */
 const MAX_PLACEHOLDER_RATIO = 0.1;
 
@@ -98,13 +102,23 @@ export async function generateOutline(
   userId?: number,
   planId?: number,
   genre: Genre | null = null,
+  bookPlan: BookPlan | null = null,
 ): Promise<OutlineItem[]> {
-  const phases = allocatePhases(learningType, totalDays, { skillLevel, goal, genre });
-  let outline = await generateFullOutlineOnce(goal, learningType, skillLevel, totalDays, phases, userId, planId, genre);
+  const phases = allocatePhases(learningType, totalDays, { skillLevel, goal, genre, bookPlan });
+  const book: BookContext | null = genre && { genre, bookPlan };
+  // 分部已经定好，各批可以同时写；接缝最后统一校对
+  const batches = bookPlan ? splitChapters(phases, CHAPTER_BATCH) : [{ from: 1, to: totalDays, must: [] }];
+  const generated = await Promise.all(
+    batches.map((batch) =>
+      generateOutlineOnce(goal, learningType, skillLevel, totalDays, phases, userId, planId, book, batch),
+    ),
+  );
+  let outline = generated.flat();
+  const seams = batches.slice(1).map((batch) => batch.from);
 
   // 长计划的输出会撞上 max_tokens，缺的天分批补齐；第二轮只补上一轮仍缺的
   for (let round = 0; round < 2 && countMissingDays(outline, totalDays) > 0; round++) {
-    outline = await repairMissingOutlineDays(goal, learningType, skillLevel, phases, outline, totalDays, genre);
+    outline = await repairMissingOutlineDays(goal, learningType, skillLevel, phases, outline, totalDays, book);
   }
 
   const missing = countMissingDays(outline, totalDays);
@@ -114,6 +128,13 @@ export async function generateOutline(
   if (missing > 0) {
     console.warn(`[generateOutline] ${missing}/${totalDays} 天使用阶段默认主题`);
   }
+
+  if (book?.bookPlan && getBookOrder(book.genre, book.bookPlan.order)?.timed) {
+    const fixed = await fixChapterOrder(goal, learningType, skillLevel, phases, outline, totalDays, book);
+    outline = fixed.outline;
+    seams.push(...fixed.days.flatMap((day) => [day, day + 1]));
+  }
+  outline = await stitchChapters(goal, outline, seams);
 
   outline = mergePhaseOutlines(phases, outline, totalDays);
 
@@ -125,19 +146,51 @@ export async function generateOutline(
   return outline.slice(0, totalDays);
 }
 
-async function generateFullOutlineOnce(
+type BookContext = { genre: Genre; bookPlan: BookPlan | null };
+
+/** 年份倒退的章重写一次；重写后没有更好就保留原样 */
+async function fixChapterOrder(
+  goal: string,
+  learningType: LearningType,
+  skillLevel: string,
+  phases: AllocatedPhase[],
+  outline: OutlineItem[],
+  totalDays: number,
+  book: BookContext,
+): Promise<{ outline: OutlineItem[]; days: number[] }> {
+  const wrong = findOutOfOrderDays(outline);
+  if (wrong.length === 0) return { outline, days: [] };
+
+  const kept = outline.filter((item) => !wrong.includes(item.dayNumber));
+  const rewritten = await requestOutlineDays(goal, learningType, skillLevel, phases, kept, wrong, totalDays, book);
+  const byDay = new Map([...outline, ...rewritten].map((item) => [item.dayNumber, item]));
+  const candidate = [...byDay.values()].sort((a, b) => a.dayNumber - b.dayNumber);
+  if (findOutOfOrderDays(candidate).length >= wrong.length) {
+    console.warn(`[generateOutline] 第 ${wrong.join("、")} 章年份倒退，重写未改善`);
+    return { outline, days: [] };
+  }
+  return { outline: candidate, days: rewritten.map((item) => item.dayNumber) };
+}
+
+async function generateOutlineOnce(
   goal: string,
   learningType: LearningType,
   skillLevel: string,
   totalDays: number,
   phases: AllocatedPhase[],
-  userId?: number,
-  planId?: number,
-  genre: Genre | null = null,
+  userId: number | undefined,
+  planId: number | undefined,
+  book: BookContext | null,
+  range: ChapterBatch,
 ): Promise<OutlineItem[]> {
   const startedAt = Date.now();
+  const genre = book?.genre ?? null;
+  const dayCount = range.to - range.from + 1;
   const typeKey = genre ? genreTypeKey(genre) : learningType;
-  const assembled = await assemblePrompt(learningType, "outline", { goal, totalDays, skillLevel }, { genre });
+  const assembled = await assemblePrompt(learningType, "outline", { goal, totalDays, skillLevel }, {
+    genre,
+    bookPlan: book?.bookPlan,
+  });
   if (!assembled) {
     throw new Error(`大纲 Prompt 未配置：请在 prompt_templates 中配置 outline:${learningType} 模板`);
   }
@@ -156,7 +209,9 @@ async function generateFullOutlineOnce(
             content:
               assembled.user ||
               (genre
-                ? `为「${goal}」列出 ${totalDays} 章的提纲。先定好全书从哪里写起、在哪里结束，再一次输出全部 ${totalDays} 章 JSON。`
+                ? dayCount < totalDays
+                  ? `为「${goal}」列出第 ${range.from}-${range.to} 章的提纲（全书 ${totalDays} 章），只输出这 ${dayCount} 章的 JSON。其余章由别人按同一结构同时写：不要写到这个范围之外的内容，第 ${range.from} 章假定前面各章该讲的内容已经讲过。${range.must.length > 0 ? `这几章在它所属的部分里负责讲：${range.must.join("、")}；这一部分的其余内容由别人写。` : ""}`
+                  : `为「${goal}」列出 ${totalDays} 章的提纲，一次输出全部 ${totalDays} 章 JSON。`
                 : "") ||
               `为「${goal}」生成 ${totalDays} 天紧凑大纲。
 
@@ -165,7 +220,7 @@ async function generateFullOutlineOnce(
           },
         ],
         temperature: assembled.temperature,
-        max_tokens: Math.min(assembled.maxTokens, 400 + totalDays * getOutlineTokensPerDay(learningType, genre)),
+        max_tokens: Math.min(assembled.maxTokens, 400 + dayCount * getOutlineTokensPerDay(learningType, genre)),
         response_format: { type: "json_object" },
       },
       { signal: abortAfter(genre ? 180_000 : 120_000) },
@@ -195,7 +250,7 @@ async function generateFullOutlineOnce(
   const rawContent = data.choices?.[0]?.message?.content || "";
   const parsed = parseOutlineJson(rawContent);
   const result = parsed
-    .filter((item) => item.dayNumber >= 1 && item.dayNumber <= totalDays)
+    .filter((item) => item.dayNumber >= range.from && item.dayNumber <= range.to)
     .map((item) => {
       const phase = phases.find((p) => item.dayNumber >= p.startDay && item.dayNumber <= p.endDay);
       return phase ? normalizeOutlineItem(item, phase) : item;
@@ -232,7 +287,7 @@ async function repairMissingOutlineDays(
   phases: AllocatedPhase[],
   existing: OutlineItem[],
   totalDays: number,
-  genre: Genre | null,
+  book: BookContext | null,
 ): Promise<OutlineItem[]> {
   const have = new Set(existing.map((item) => item.dayNumber));
   const missing: number[] = [];
@@ -246,10 +301,10 @@ async function repairMissingOutlineDays(
     batches.push(missing.slice(i, i + REPAIR_BATCH_DAYS));
   }
   // 成书体的后一批要接着前一批写，不能并行
-  if (genre) {
+  if (book) {
     let outline = existing;
     for (const days of batches) {
-      const added = await requestOutlineDays(goal, learningType, skillLevel, phases, outline, days, totalDays, genre);
+      const added = await requestOutlineDays(goal, learningType, skillLevel, phases, outline, days, totalDays, book);
       outline = [...outline, ...added];
     }
     return outline;
@@ -268,22 +323,29 @@ async function requestOutlineDays(
   existing: OutlineItem[],
   missing: number[],
   totalDays: number,
-  genre: Genre | null,
+  book: BookContext | null,
 ): Promise<OutlineItem[]> {
+  const genre = book?.genre ?? null;
   const missingByPhase = missing.map((day) => {
     const phase = phases.find((p) => day >= p.startDay && day <= p.endDay);
+    if (genre && phase) return `第 ${day} 章→「${phase.name}」（${phase.goal}；这一部分要讲到：${phase.topicHints.join("、")}）`;
     return phase ? `第${day}天→阶段「${phase.name}」（${phase.outlineTitleGuide}；禁止：${phase.outlineAvoid}）` : `第${day}天`;
   });
 
   const known = existing
     .slice()
     .sort((a, b) => a.dayNumber - b.dayNumber)
-    .slice(-60)
-    .map((item) => `D${item.dayNumber}:${item.title}${item.beat ? `（${item.beat}）` : ""}`)
+    .slice(genre ? 0 : -60)
+    .map((item) => {
+      const detail = [item.anchor, item.beat, item.hook && `悬念：${item.hook}`].filter(Boolean).join("；");
+      return `D${item.dayNumber}:${item.title}${detail ? `（${detail}）` : ""}`;
+    })
     .join("；");
   const shape = genre
-    ? `{"o":[{"d":1,"t":"章名","obj":"读完能说清什么","k":"关键词","f":"写法","b":"写哪一段：时间、地点、谁、什么难题","h":"留给下一章的问题"}]}
-全部计划是一本 ${totalDays} 章的书，缺的章节要接着已有章节往下写，最后一章把全书讲完、h 为空字符串。f 从这些写法中选，相邻两章不同：${GENRES[genre].forms.map((f) => f.name).join("、")}`
+    ? `{"o":[{"d":1,"t":"章名","obj":"读完能说清什么","k":"关键词","a":"在主线上的位置","p":承接第几章,"l":"承接那一章的什么","f":"写法","b":"写哪一段：时间、地点、谁、什么难题","h":"留给下一章的问题"}]}
+全部计划是一本 ${totalDays} 章的书。缺的章要接在前一章之后、后一章之前：从前一章的悬念写起，位置不倒退，也不抢后面章节的内容；最后一章把全书讲完、h 为空字符串。
+${formatBookSpine(book!.genre, book!.bookPlan)}
+f 从这些写法中选，相邻两章不同：${GENRES[genre].forms.map((f) => f.name).join("、")}`
     : `{"o":[{"d":1,"t":"主题","obj":"目标","k":"关键词"}]}`;
 
   let response: Response;
@@ -372,6 +434,7 @@ function normalizeOutlineItem(item: OutlineItem, phase: AllocatedPhase): Outline
     difficulty: item.difficulty || phase.difficulty,
     prerequisites: item.prerequisites,
     learningObjective: item.learningObjective || item.goal || phase.goal,
+    anchor: item.anchor,
     chapterForm: item.chapterForm,
     beat: item.beat,
     hook: item.hook,
@@ -608,6 +671,7 @@ export type StreamContentMeta = {
   totalDays?: number;
   phaseName?: string;
   genre?: Genre | null;
+  bookPlan?: BookPlan | null;
   signal?: AbortSignal;
 };
 
@@ -628,7 +692,7 @@ export async function streamContent(
       totalDays: meta.totalDays,
       phaseName: meta.phaseName,
     },
-    { dayNumber, phaseOrder: meta.phaseOrder, genre: meta.genre },
+    { dayNumber, phaseOrder: meta.phaseOrder, genre: meta.genre, bookPlan: meta.bookPlan },
   );
   if (!assembled) {
     throw new Error(`内容生成 Prompt 未配置：请在 prompt_templates 中配置 content:${learningType} 模板`);

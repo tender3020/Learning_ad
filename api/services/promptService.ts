@@ -8,8 +8,9 @@ import {
   bookFrameworks,
   type PromptTemplate,
 } from "@db/schema";
-import { allocatePhases, formatPhaseRoadmap, formatPhaseOutlineGuide, getPhaseForDay } from "@shared/outlinePhases";
-import { genreTypeKey, type Genre } from "@shared/genres";
+import { allocatePhases, formatBookParts, formatPhaseRoadmap, formatPhaseOutlineGuide, getPhaseForDay } from "@shared/outlinePhases";
+import { formatBookSpine, formatOrderOptions, type BookPlan } from "@shared/bookPlan";
+import { bookPlanTypeKey, genreTypeKey, type Genre } from "@shared/genres";
 import type { LearningType } from "@shared/typeEngine";
 import { getDb } from "../queries/connection";
 
@@ -20,6 +21,10 @@ export interface AssembleContext {
   phaseOrder?: number;
   /** 网络关联型的子类；对应模板不存在时回退到该类型的通用模板 */
   genre?: Genre | null;
+  /** 已确定的全书结构；大纲和正文按它分部 */
+  bookPlan?: BookPlan | null;
+  /** 取全书规划模板；不存在时返回 null，不回退到大纲模板 */
+  planningBook?: boolean;
 }
 
 export interface AssembledPrompt {
@@ -67,7 +72,10 @@ function resolvePhaseContext(
   const phaseOrder = ctx.phaseOrder ?? Number(vars.phaseOrder ?? 0);
 
   if (typeKey && totalDays > 0) {
-    const phases = allocatePhases(typeKey as LearningType, totalDays, { genre: ctx.genre });
+    const phases = allocatePhases(typeKey as LearningType, totalDays, {
+      genre: ctx.genre,
+      bookPlan: ctx.bookPlan,
+    });
     const phase =
       phaseOrder > 0
         ? phases.find((p) => p.order === phaseOrder)
@@ -106,8 +114,13 @@ function deriveVars(
       skillLevel,
       goal: String(vars.goal ?? ""),
       genre: ctx.genre,
+      bookPlan: ctx.bookPlan,
     });
-    derived.roadmap = formatPhaseRoadmap(phases);
+    derived.roadmap = ctx.genre ? formatBookParts(phases) : formatPhaseRoadmap(phases);
+    if (ctx.genre) {
+      derived.bookSpine = formatBookSpine(ctx.genre, ctx.bookPlan ?? null);
+      derived.orderOptions = formatOrderOptions(ctx.genre);
+    }
     derived.phaseOutlineGuide = formatPhaseOutlineGuide(phases);
   }
 
@@ -278,8 +291,9 @@ export async function assemblePrompt(
   vars: PromptVars = {},
   ctx: AssembleContext = {},
 ): Promise<AssembledPrompt | null> {
-  const genreBundle = ctx.genre ? await getRawBundle(genreTypeKey(ctx.genre), purpose) : null;
-  const rawBundle = genreBundle ?? (await getRawBundle(typeKey, purpose));
+  const genreKey = ctx.genre && (ctx.planningBook ? bookPlanTypeKey(ctx.genre) : genreTypeKey(ctx.genre));
+  const genreBundle = genreKey ? await getRawBundle(genreKey, purpose) : null;
+  const rawBundle = genreBundle ?? (ctx.planningBook ? null : await getRawBundle(typeKey, purpose));
   if (!rawBundle) return null;
   const bookVars = ctx.genre && genreBundle ? await loadBookVars(ctx.genre) : {};
 

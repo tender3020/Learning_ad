@@ -25,6 +25,21 @@ describe("parseOutlineJson", () => {
     expect(last.chapterForm).toBeUndefined();
   });
 
+  it("读取位置和承接关系，指向自己或后面章节的承接无效", () => {
+    const outline = parseOutlineJson(
+      JSON.stringify({
+        o: [
+          { d: 1, t: "眉山", a: "1057 年，21 岁", p: 0, l: "" },
+          { d: 2, t: "丁忧", a: "", p: 1, l: "刚中进士" },
+          { d: 3, t: "变法", p: 3, l: "自己" },
+          { d: 4, t: "杭州", p: 9, l: "后面" },
+        ],
+      }),
+    );
+    expect(outline.map((item) => item.prerequisites)).toEqual([undefined, "第 1 章：刚中进士", undefined, undefined]);
+    expect(outline.map((item) => item.anchor)).toEqual(["1057 年，21 岁", undefined, undefined, undefined]);
+  });
+
   it("丢弃没有标题或天数无效的条目", () => {
     expect(parseOutlineJson('[{"d":1},{"d":"x","t":"a"},{"d":3,"t":"b"}]')).toHaveLength(1);
     expect(parseOutlineJson("不是 JSON")).toEqual([]);

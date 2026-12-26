@@ -103,8 +103,8 @@ export function parseTypeDetection(response: string): TypeDetection | null {
 
 /** 大纲每天预估输出 token（紧凑 JSON），用于动态计算 max_tokens 上限 */
 export function getOutlineTokensPerDay(type: LearningType, genre?: Genre | null): number {
-  // 每章多出写法、内容范围和悬念三个字段
-  if (genre) return 140;
+  // 每章另有位置、承接、写法、内容范围和悬念
+  if (genre) return 190;
   const perDay: Record<LearningType, number> = {
     abstract_logic: 70,
     operation_logic: 65,

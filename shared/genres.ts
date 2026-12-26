@@ -196,3 +196,8 @@ export function resolveGenre(learningType: string | null | undefined, genre: str
 export function genreTypeKey(genre: Genre): string {
   return `network_assoc:${genre}`;
 }
+
+/** 全书规划是大纲的第一步，与大纲共用 purpose，用单独的 type_key 区分 */
+export function bookPlanTypeKey(genre: Genre): string {
+  return `${genreTypeKey(genre)}:plan`;
+}
