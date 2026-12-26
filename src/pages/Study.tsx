@@ -141,6 +141,7 @@ export default function Study() {
   );
   const dbOutline = outlineData?.outline || [];
   const planLearningType = (outlineData?.learningType as LearningType) || "abstract_logic";
+  const planGenre = outlineData?.genre ?? null;
   const {
     saved: existingContent,
     content,
@@ -265,6 +266,7 @@ export default function Study() {
 
     const prevDayItem =
       store.currentDay > 1 ? effectiveOutline[store.currentDay - 2] : undefined;
+    const nextDayItem = effectiveOutline[store.currentDay];
     const prompt = buildDayContentPrompt({
       planGoal: outlineData?.goal || store.goal || todayItem.title,
       dayNumber: store.currentDay,
@@ -279,15 +281,22 @@ export default function Study() {
         prerequisites: todayItem.prerequisites ?? undefined,
         learningObjective: todayItem.learningObjective ?? undefined,
         estimatedMinutes: todayItem.estimatedMinutes ?? 30,
+        chapterForm: todayItem.chapterForm ?? undefined,
+        beat: todayItem.beat ?? undefined,
+        hook: todayItem.hook ?? undefined,
       },
       prevDay: prevDayItem
         ? {
             title: prevDayItem.title,
             goal: prevDayItem.goal || "",
             learningObjective: prevDayItem.learningObjective ?? undefined,
+            chapterForm: prevDayItem.chapterForm ?? undefined,
+            hook: prevDayItem.hook ?? undefined,
           }
         : undefined,
+      nextDay: nextDayItem && { title: nextDayItem.title },
       learningType: planLearningType,
+      genre: planGenre,
       skillLevel: assessmentResult?.skillLevel || "l1",
     });
 

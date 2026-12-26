@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
+import { GENRE_KEYS, resolveGenre } from "@shared/genres";
 import * as ai from "./services/aiService";
 
 const learningTypeSchema = z.enum([
@@ -23,6 +24,7 @@ export const aiRouter = createRouter({
         goal: z.string().min(1),
         totalDays: z.number().int().min(1).max(365),
         learningType: learningTypeSchema.default("abstract_logic"),
+        genre: z.enum(GENRE_KEYS).nullish(),
         skillLevel: z.string().default("l1"),
         planId: z.number().optional(),
       }),
@@ -35,6 +37,7 @@ export const aiRouter = createRouter({
         input.skillLevel,
         ctx.user.id,
         input.planId,
+        resolveGenre(input.learningType, input.genre),
       ),
     ),
 

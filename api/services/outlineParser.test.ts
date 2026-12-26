@@ -16,6 +16,15 @@ describe("parseOutlineJson", () => {
     ]);
   });
 
+  it("读取子类大纲的写法、内容和悬念，空悬念当作没有", () => {
+    const [first, last] = parseOutlineJson(
+      '{"o":[{"d":1,"t":"乌台","f":"场景开场","b":"1079 年湖州被捕","h":"谁救了他"},{"d":2,"t":"常州","h":""}]}',
+    );
+    expect(first).toMatchObject({ chapterForm: "场景开场", beat: "1079 年湖州被捕", hook: "谁救了他" });
+    expect(last.hook).toBeUndefined();
+    expect(last.chapterForm).toBeUndefined();
+  });
+
   it("丢弃没有标题或天数无效的条目", () => {
     expect(parseOutlineJson('[{"d":1},{"d":"x","t":"a"},{"d":3,"t":"b"}]')).toHaveLength(1);
     expect(parseOutlineJson("不是 JSON")).toEqual([]);

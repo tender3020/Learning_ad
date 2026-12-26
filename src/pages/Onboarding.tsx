@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/providers/trpc";
 import { useLearningStore } from "@/stores/useLearningStore";
 import { aiService } from "@/services/aiService";
+import { GENRES, GENRE_KEYS, resolveGenre, type Genre } from "@shared/genres";
 import { LEARNING_TYPES, TYPE_LABELS, type LearningType, type TypeDetection } from "@shared/typeEngine";
 import type { OutlineItem } from "@shared/outlineTypes";
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
@@ -90,6 +91,8 @@ export default function Onboarding() {
   // 学习类型检测
   const [detectedType, setDetectedType] = useState<LearningType>("abstract_logic");
   const [detection, setDetection] = useState<TypeDetection | null>(null);
+  // 网络关联型的子类，null 为通用写法
+  const [genre, setGenre] = useState<Genre | null>(null);
 
   // 用于 complete 页面显示
   const finalGoal = selectedGoal || goalInput;
@@ -131,6 +134,7 @@ export default function Onboarding() {
       const result = await aiService.detectLearningType(finalGoal);
       setDetection(result);
       setDetectedType(result.type);
+      setGenre(result.genre);
       setStep("confirm_type");
     } catch (err) {
       console.error("类型识别失败:", err);
@@ -224,7 +228,7 @@ export default function Onboarding() {
     );
     setPlanError("");
     try {
-      const outline = await aiService.generateOutline(finalGoal, totalDays, detectedType, levelToUse);
+      const outline = await aiService.generateOutline(finalGoal, totalDays, detectedType, levelToUse, resolveGenre(detectedType, genre));
       if (outline.length === 0) throw new Error("大纲生成结果为空，请重试");
       setPendingOutline(outline);
       store.setGenerationProgress(100, "大纲生成完成，请确认");
@@ -239,7 +243,7 @@ export default function Onboarding() {
   const createPlan = async () => {
     const { planId } = await createPlanMut.mutateAsync({
       goal: finalGoal, subject: finalGoal, totalDays,
-      learningType: detectedType,
+      learningType: detectedType, genre: resolveGenre(detectedType, genre),
     });
     setPendingPlanId(planId);
     // 评估早于计划创建，这里补上关联并同步等级；失败不影响学习
@@ -271,6 +275,9 @@ export default function Onboarding() {
           difficulty: item.difficulty,
           prerequisites: item.prerequisites,
           learningObjective: item.learningObjective,
+          chapterForm: item.chapterForm,
+          beat: item.beat,
+          hook: item.hook,
         })),
       });
       store.setCurrentPlan(planId, finalGoal, finalGoal, totalDays);
@@ -448,6 +455,23 @@ export default function Onboarding() {
                   </button>
                 ))}
               </div>
+              {detectedType === "network_assoc" && (
+                <div className="mb-5">
+                  <h3 id="confirm-genre-title" className="text-sm font-medium text-token-primary mb-1">像哪类书一样写</h3>
+                  <p className="text-xs text-token-secondary mb-3">
+                    {genre ? GENRES[genre].desc : "哲学、生物、医学、心理等，按知识点讲解"}
+                  </p>
+                  <div role="radiogroup" aria-labelledby="confirm-genre-title" className="flex flex-wrap gap-2">
+                    {[...GENRE_KEYS, null].map((key) => (
+                      <button key={key ?? "general"} type="button" role="radio" aria-checked={genre === key}
+                        onClick={() => setGenre(key)}
+                        className={`choice-chip px-3 py-2 rounded-xl text-sm ${genre === key ? "choice-chip--active" : ""}`}>
+                        {key ? GENRES[key].name : "通用"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="flex gap-3">
                 <button type="button" onClick={() => setStep("input")} className="btn-ghost flex-1 px-4 py-3 rounded-xl text-sm">
                   修改目标

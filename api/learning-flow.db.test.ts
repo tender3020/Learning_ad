@@ -12,7 +12,7 @@ import {
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
 import { appRouter } from "./router";
 import { getDb } from "./queries/connection";
-import { replaceMarkdownIfUnchanged } from "./services/contentService";
+import { getPlanGenre, replaceMarkdownIfUnchanged } from "./services/contentService";
 import { prepareQARequest } from "./services/qaService";
 import { getConsecutiveStudyDays } from "./services/studyStreak";
 
@@ -149,5 +149,20 @@ describe.skipIf(!process.env.DATABASE_URL)("学习流程（数据库）", () => 
     expect(await replaceMarkdownIfUnchanged(db, id, "旧课程", "过期结果")).toBe(false);
     const lesson = await caller.content.getContent({ planId, dayNumber: 1 });
     expect(lesson?.markdownContent).toBe("旧课程+配图");
+  });
+
+  it("子类和每章的写法随计划与大纲保存，其他类型不保存子类", async () => {
+    await cleanup();
+    const goal = "苏轼传";
+    const { planId: id } = await caller.learning.createPlan({ goal, learningType: "network_assoc", genre: "person" });
+    const chapter = { dayNumber: 1, title: "乌台", chapterForm: "场景开场", beat: "湖州被捕", hook: "谁救了他" };
+    await caller.learning.saveOutline({ planId: id, outline: [chapter] });
+    const saved = await caller.learning.getOutline({ planId: id });
+    expect(saved.genre).toBe("person");
+    expect(saved.outline[0]).toMatchObject(chapter);
+    expect(await getPlanGenre(db, id)).toBe("person");
+
+    const other = await caller.learning.createPlan({ goal, learningType: "language", genre: "person" });
+    expect(await getPlanGenre(db, other.planId)).toBeNull();
   });
 });

@@ -11,6 +11,9 @@ interface OutlineItem {
   difficulty?: "basic" | "intermediate" | "advanced" | null;
   prerequisites?: string | null;
   learningObjective?: string | null;
+  chapterForm?: string | null;
+  beat?: string | null;
+  hook?: string | null;
 }
 
 // 持久化数据结构

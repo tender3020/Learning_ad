@@ -4,6 +4,7 @@ import {
   parseTypeDetection,
   getOutlineTokensPerDay,
 } from "@shared/typeEngine";
+import { GENRES, genreTypeKey, type Genre } from "@shared/genres";
 import { allocatePhases, type AllocatedPhase } from "@shared/outlinePhases";
 import { validateOutline } from "@shared/outlineValidation";
 import type { OutlineItem } from "@shared/outlineTypes";
@@ -29,6 +30,7 @@ const DETECT_FAILED: TypeDetection = {
   type: "abstract_logic",
   confidence: "low",
   alternative: null,
+  genre: null,
   reason: "自动识别没有成功",
 };
 
@@ -95,13 +97,14 @@ export async function generateOutline(
   skillLevel: string = "l1",
   userId?: number,
   planId?: number,
+  genre: Genre | null = null,
 ): Promise<OutlineItem[]> {
-  const phases = allocatePhases(learningType, totalDays, { skillLevel, goal });
-  let outline = await generateFullOutlineOnce(goal, learningType, skillLevel, totalDays, phases, userId, planId);
+  const phases = allocatePhases(learningType, totalDays, { skillLevel, goal, genre });
+  let outline = await generateFullOutlineOnce(goal, learningType, skillLevel, totalDays, phases, userId, planId, genre);
 
   // 长计划的输出会撞上 max_tokens，缺的天分批补齐；第二轮只补上一轮仍缺的
   for (let round = 0; round < 2 && countMissingDays(outline, totalDays) > 0; round++) {
-    outline = await repairMissingOutlineDays(goal, learningType, skillLevel, phases, outline, totalDays);
+    outline = await repairMissingOutlineDays(goal, learningType, skillLevel, phases, outline, totalDays, genre);
   }
 
   const missing = countMissingDays(outline, totalDays);
@@ -130,9 +133,11 @@ async function generateFullOutlineOnce(
   phases: AllocatedPhase[],
   userId?: number,
   planId?: number,
+  genre: Genre | null = null,
 ): Promise<OutlineItem[]> {
   const startedAt = Date.now();
-  const assembled = await assemblePrompt(learningType, "outline", { goal, totalDays, skillLevel });
+  const typeKey = genre ? genreTypeKey(genre) : learningType;
+  const assembled = await assemblePrompt(learningType, "outline", { goal, totalDays, skillLevel }, { genre });
   if (!assembled) {
     throw new Error(`大纲 Prompt 未配置：请在 prompt_templates 中配置 outline:${learningType} 模板`);
   }
@@ -150,6 +155,9 @@ async function generateFullOutlineOnce(
             role: "user",
             content:
               assembled.user ||
+              (genre
+                ? `为「${goal}」列出 ${totalDays} 章的提纲。先定好全书从哪里写起、在哪里结束，再一次输出全部 ${totalDays} 章 JSON。`
+                : "") ||
               `为「${goal}」生成 ${totalDays} 天紧凑大纲。
 
 请先通读 system 中的「分阶段大纲规划」，按每个阶段综合评估并分配该阶段内每天的主题，再一次输出全部 ${totalDays} 天 JSON。
@@ -157,14 +165,14 @@ async function generateFullOutlineOnce(
           },
         ],
         temperature: assembled.temperature,
-        max_tokens: Math.min(assembled.maxTokens, 400 + totalDays * getOutlineTokensPerDay(learningType)),
+        max_tokens: Math.min(assembled.maxTokens, 400 + totalDays * getOutlineTokensPerDay(learningType, genre)),
         response_format: { type: "json_object" },
       },
-      { signal: abortAfter(120_000) },
+      { signal: abortAfter(genre ? 180_000 : 120_000) },
     );
   } catch {
     void logAIGeneration({
-      userId, planId, taskType: "outline", typeKey: learningType, status: "failed",
+      userId, planId, taskType: "outline", typeKey, status: "failed",
       templateId: assembled?.templateId, templateVersion: assembled?.version,
       inputVars: { goal, totalDays, skillLevel }, errorMessage: "请求异常/超时", durationMs: Date.now() - startedAt,
     });
@@ -173,7 +181,7 @@ async function generateFullOutlineOnce(
 
   if (!response.ok) {
     void logAIGeneration({
-      userId, planId, taskType: "outline", typeKey: learningType, status: "failed",
+      userId, planId, taskType: "outline", typeKey, status: "failed",
       templateId: assembled?.templateId, templateVersion: assembled?.version,
       inputVars: { goal, totalDays, skillLevel }, errorMessage: `HTTP ${response.status}`, durationMs: Date.now() - startedAt,
     });
@@ -194,7 +202,7 @@ async function generateFullOutlineOnce(
     });
 
   void logAIGeneration({
-    userId, planId, taskType: "outline", typeKey: learningType,
+    userId, planId, taskType: "outline", typeKey,
     status: result.length > 0 ? "success" : "failed",
     templateId: assembled?.templateId, templateVersion: assembled?.version,
     inputVars: { goal, totalDays, skillLevel },
@@ -224,6 +232,7 @@ async function repairMissingOutlineDays(
   phases: AllocatedPhase[],
   existing: OutlineItem[],
   totalDays: number,
+  genre: Genre | null,
 ): Promise<OutlineItem[]> {
   const have = new Set(existing.map((item) => item.dayNumber));
   const missing: number[] = [];
@@ -236,8 +245,17 @@ async function repairMissingOutlineDays(
   for (let i = 0; i < missing.length; i += REPAIR_BATCH_DAYS) {
     batches.push(missing.slice(i, i + REPAIR_BATCH_DAYS));
   }
+  // 成书体的后一批要接着前一批写，不能并行
+  if (genre) {
+    let outline = existing;
+    for (const days of batches) {
+      const added = await requestOutlineDays(goal, learningType, skillLevel, phases, outline, days, totalDays, genre);
+      outline = [...outline, ...added];
+    }
+    return outline;
+  }
   const results = await Promise.all(
-    batches.map((days) => requestOutlineDays(goal, learningType, skillLevel, phases, existing, days)),
+    batches.map((days) => requestOutlineDays(goal, learningType, skillLevel, phases, existing, days, totalDays, null)),
   );
   return [...existing, ...results.flat()];
 }
@@ -249,6 +267,8 @@ async function requestOutlineDays(
   phases: AllocatedPhase[],
   existing: OutlineItem[],
   missing: number[],
+  totalDays: number,
+  genre: Genre | null,
 ): Promise<OutlineItem[]> {
   const missingByPhase = missing.map((day) => {
     const phase = phases.find((p) => day >= p.startDay && day <= p.endDay);
@@ -259,8 +279,12 @@ async function requestOutlineDays(
     .slice()
     .sort((a, b) => a.dayNumber - b.dayNumber)
     .slice(-60)
-    .map((item) => `D${item.dayNumber}:${item.title}`)
+    .map((item) => `D${item.dayNumber}:${item.title}${item.beat ? `（${item.beat}）` : ""}`)
     .join("；");
+  const shape = genre
+    ? `{"o":[{"d":1,"t":"章名","obj":"读完能说清什么","k":"关键词","f":"写法","b":"写哪一段：时间、地点、谁、什么难题","h":"留给下一章的问题"}]}
+全部计划是一本 ${totalDays} 章的书，缺的章节要接着已有章节往下写，最后一章把全书讲完、h 为空字符串。f 从这些写法中选，相邻两章不同：${GENRES[genre].forms.map((f) => f.name).join("、")}`
+    : `{"o":[{"d":1,"t":"主题","obj":"目标","k":"关键词"}]}`;
 
   let response: Response;
   try {
@@ -269,7 +293,7 @@ async function requestOutlineDays(
         messages: [
           {
             role: "system",
-            content: `为「${goal}」（${learningType}，水平 ${skillLevel}）补全缺失学习天。只返回 JSON：{"o":[{"d":1,"t":"主题","obj":"目标","k":"关键词"}]}
+            content: `为「${goal}」（${learningType}，水平 ${skillLevel}）补全缺失学习天。只返回 JSON：${shape}
 必须衔接已有主题，禁止重复。缺失天须符合其所属阶段约束：
 ${missingByPhase.join("\n")}`,
           },
@@ -279,10 +303,10 @@ ${missingByPhase.join("\n")}`,
           },
         ],
         temperature: 0.3,
-        max_tokens: 400 + missing.length * getOutlineTokensPerDay(learningType) * 2,
+        max_tokens: Math.min(8192, 400 + missing.length * getOutlineTokensPerDay(learningType, genre) * 2),
         response_format: { type: "json_object" },
       },
-      { signal: abortAfter(60_000) },
+      { signal: abortAfter(genre ? 120_000 : 60_000) },
     );
   } catch {
     return [];
@@ -348,6 +372,9 @@ function normalizeOutlineItem(item: OutlineItem, phase: AllocatedPhase): Outline
     difficulty: item.difficulty || phase.difficulty,
     prerequisites: item.prerequisites,
     learningObjective: item.learningObjective || item.goal || phase.goal,
+    chapterForm: item.chapterForm,
+    beat: item.beat,
+    hook: item.hook,
   };
 }
 
@@ -580,6 +607,7 @@ export type StreamContentMeta = {
   phaseOrder?: number;
   totalDays?: number;
   phaseName?: string;
+  genre?: Genre | null;
   signal?: AbortSignal;
 };
 
@@ -600,7 +628,7 @@ export async function streamContent(
       totalDays: meta.totalDays,
       phaseName: meta.phaseName,
     },
-    { dayNumber, phaseOrder: meta.phaseOrder },
+    { dayNumber, phaseOrder: meta.phaseOrder, genre: meta.genre },
   );
   if (!assembled) {
     throw new Error(`内容生成 Prompt 未配置：请在 prompt_templates 中配置 content:${learningType} 模板`);

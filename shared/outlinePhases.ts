@@ -1,3 +1,4 @@
+import { GENRES, type Genre } from "./genres";
 import type { LearningType } from "./typeEngine";
 
 export type OutlineDifficulty = "basic" | "intermediate" | "advanced";
@@ -181,13 +182,17 @@ const LANGUAGE_FOCUS_FACTOR = 3;
 export interface PhaseAllocationOptions {
   skillLevel?: string;
   goal?: string;
+  /** 网络关联型的子类；有子类时按全书走向分段 */
+  genre?: Genre | null;
 }
 
 function phaseWeight(
   type: LearningType,
   phase: OutlinePhaseTemplate,
-  { skillLevel = "", goal = "" }: PhaseAllocationOptions,
+  { skillLevel = "", goal = "", genre }: PhaseAllocationOptions,
 ): number {
+  // 子类按故事走向分段，水平高也不能少讲开头
+  if (genre) return phase.weight;
   const focused =
     type === "language" &&
     LANGUAGE_FOCUS.some((f) => f.order === phase.order && f.pattern.test(goal));
@@ -203,7 +208,7 @@ export function allocatePhases(
   totalDays: number,
   options: PhaseAllocationOptions = {},
 ): AllocatedPhase[] {
-  const templates = PHASE_TEMPLATES[type] ?? PHASE_TEMPLATES.abstract_logic;
+  const templates = getPhaseTemplates(type, options.genre);
   const dayCounts = distributeDays(totalDays, templates.map((t) => phaseWeight(type, t, options)));
   let dayCursor = 1;
   return templates.map((template, index) => {
@@ -218,6 +223,7 @@ export function allocatePhases(
 /** 生成用于 prompt 的阶段路线图描述 */
 export function formatPhaseRoadmap(phases: AllocatedPhase[]): string {
   return phases
+    .filter((p) => p.dayCount > 0)
     .map(
       (p) =>
         `第${p.order}阶段「${p.name}」（第${p.startDay}-${p.endDay}天，共${p.dayCount}天，难度：${p.difficulty}）：${p.goal}\n  建议子主题方向：${p.topicHints.join("、")}`,
@@ -262,6 +268,15 @@ export function getPhaseForDay(phases: AllocatedPhase[], dayNumber: number): All
   return phases.find((p) => dayNumber >= p.startDay && dayNumber <= p.endDay);
 }
 
-export function getPhaseTemplates(type: LearningType): OutlinePhaseTemplate[] {
+export function getPhaseTemplates(type: LearningType, genre?: Genre | null): OutlinePhaseTemplate[] {
+  if (genre) {
+    const { phases, titleGuide, titleAvoid } = GENRES[genre];
+    return phases.map((phase, i) => ({
+      ...phase,
+      order: i + 1,
+      outlineTitleGuide: titleGuide,
+      outlineAvoid: titleAvoid,
+    }));
+  }
   return PHASE_TEMPLATES[type] ?? PHASE_TEMPLATES.abstract_logic;
 }

@@ -1,6 +1,7 @@
 import { createApiClient } from "@/lib/api-client";
 import { readAiStream } from "@/lib/ai-stream";
 import type { OutlineItem } from "@shared/outlineTypes";
+import type { Genre } from "@shared/genres";
 import type { LearningType, TypeDetection } from "@shared/typeEngine";
 
 type AssessmentQuestion = {
@@ -88,11 +89,13 @@ class AIService {
     totalDays: number,
     learningType: LearningType = "abstract_logic",
     skillLevel: string = "l1",
+    genre: Genre | null = null,
   ): Promise<OutlineItem[]> {
     return trpcClient.ai.generateOutline.mutate({
       goal,
       totalDays,
       learningType,
+      genre,
       skillLevel,
     });
   }

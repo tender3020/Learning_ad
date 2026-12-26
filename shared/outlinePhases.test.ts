@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { allocatePhases } from "./outlinePhases";
+import { GENRE_KEYS, GENRES, resolveGenre } from "./genres";
+import { allocatePhases, formatPhaseRoadmap } from "./outlinePhases";
 import { LEARNING_TYPES } from "./typeEngine";
 
 const days = (...args: Parameters<typeof allocatePhases>) =>
@@ -30,5 +31,28 @@ describe("allocatePhases", () => {
     const counts = days("language", 30, { goal: "托福词汇突破" });
     expect(counts[1]).toBe(Math.max(...counts));
     expect(days("network_assoc", 30, { goal: "词汇" })).toEqual(days("network_assoc", 30));
+  });
+});
+
+describe("网络关联型子类", () => {
+  it.each(GENRE_KEYS)("%s 用自己的分段，天数总和不变，水平高也不缩短开头", (genre) => {
+    for (const total of [7, 30, 90]) {
+      const phases = allocatePhases("network_assoc", total, { genre, skillLevel: "l5" });
+      expect(phases.map((p) => p.name)).toEqual(GENRES[genre].phases.map((p) => p.name));
+      expect(phases.at(-1)?.endDay).toBe(total);
+      expect(phases).toEqual(allocatePhases("network_assoc", total, { genre }));
+    }
+  });
+
+  it("天数少于分段数时，路线图不列出 0 天的分段", () => {
+    const roadmap = formatPhaseRoadmap(allocatePhases("network_assoc", 2, { genre: "person" }));
+    expect(roadmap).not.toContain("共0天");
+  });
+
+  it("子类只对网络关联型生效，未知值按通用处理", () => {
+    expect(resolveGenre("network_assoc", "law")).toBe("law");
+    expect(resolveGenre("model_apply", "law")).toBeNull();
+    expect(resolveGenre("network_assoc", "philosophy")).toBeNull();
+    expect(resolveGenre("network_assoc", null)).toBeNull();
   });
 });

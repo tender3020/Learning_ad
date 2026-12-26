@@ -1,13 +1,15 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   promptTemplates,
   promptTemplateItems,
   promptComponents,
   promptVersions,
   aiGenerationLogs,
+  bookFrameworks,
   type PromptTemplate,
 } from "@db/schema";
 import { allocatePhases, formatPhaseRoadmap, formatPhaseOutlineGuide, getPhaseForDay } from "@shared/outlinePhases";
+import { genreTypeKey, type Genre } from "@shared/genres";
 import type { LearningType } from "@shared/typeEngine";
 import { getDb } from "../queries/connection";
 
@@ -16,6 +18,8 @@ export type PromptPurpose = "detect" | "assessment" | "outline" | "content" | "q
 export interface AssembleContext {
   dayNumber?: number;
   phaseOrder?: number;
+  /** 网络关联型的子类；对应模板不存在时回退到该类型的通用模板 */
+  genre?: Genre | null;
 }
 
 export interface AssembledPrompt {
@@ -63,7 +67,7 @@ function resolvePhaseContext(
   const phaseOrder = ctx.phaseOrder ?? Number(vars.phaseOrder ?? 0);
 
   if (typeKey && totalDays > 0) {
-    const phases = allocatePhases(typeKey as LearningType, totalDays);
+    const phases = allocatePhases(typeKey as LearningType, totalDays, { genre: ctx.genre });
     const phase =
       phaseOrder > 0
         ? phases.find((p) => p.order === phaseOrder)
@@ -101,6 +105,7 @@ function deriveVars(
     const phases = allocatePhases(typeKey as LearningType, Number(vars.totalDays), {
       skillLevel,
       goal: String(vars.goal ?? ""),
+      genre: ctx.genre,
     });
     derived.roadmap = formatPhaseRoadmap(phases);
     derived.phaseOutlineGuide = formatPhaseOutlineGuide(phases);
@@ -152,11 +157,45 @@ export function invalidatePromptCache(typeKey?: string, purpose?: PromptPurpose)
     return;
   }
   for (const key of rawBundleCache.keys()) {
-    const [kType, kPurpose] = key.split(":");
+    const [kType, kPurpose] = key.split("|");
     if (typeKey && kType !== typeKey) continue;
     if (purpose && kPurpose !== purpose) continue;
     rawBundleCache.delete(key);
   }
+}
+
+/** 每类最多带这么多本，避免 prompt 过长 */
+const MAX_BOOKS_IN_PROMPT = 6;
+const bookVarsCache = new Map<Genre, { vars: PromptVars; expires: number }>();
+
+/** 该子类启用中的书籍框架：structure 给大纲用，craft 给正文用；不带书名，避免模型照搬 */
+async function loadBookVars(genre: Genre): Promise<PromptVars> {
+  const cached = bookVarsCache.get(genre);
+  if (cached && cached.expires > Date.now()) return cached.vars;
+
+  const books = await getDb()
+    .select({ structure: bookFrameworks.structure, craft: bookFrameworks.craft })
+    .from(bookFrameworks)
+    .where(and(eq(bookFrameworks.genre, genre), eq(bookFrameworks.isActive, "true")))
+    .orderBy(asc(bookFrameworks.sortOrder), asc(bookFrameworks.id))
+    .limit(MAX_BOOKS_IN_PROMPT);
+  const list = (items: string[]) => items.map((item) => `- ${item}`).join("\n") || "（暂无）";
+  const vars = {
+    bookStructure: list(books.map((b) => b.structure)),
+    bookCraft: list(books.map((b) => b.craft)),
+  };
+  bookVarsCache.set(genre, { vars, expires: Date.now() + CACHE_TTL_MS });
+  return vars;
+}
+
+async function getRawBundle(typeKey: string | null, purpose: PromptPurpose): Promise<RawBundle | null> {
+  const cacheKey = `${typeKey ?? "_"}|${purpose}`;
+  const cached = rawBundleCache.get(cacheKey);
+  if (cached && cached.expires > Date.now()) return cached.bundle;
+
+  const bundle = await loadRawBundle(typeKey, purpose);
+  if (bundle) rawBundleCache.set(cacheKey, { bundle, expires: Date.now() + CACHE_TTL_MS });
+  return bundle;
 }
 
 async function loadRawBundle(typeKey: string | null, purpose: PromptPurpose): Promise<RawBundle | null> {
@@ -239,17 +278,10 @@ export async function assemblePrompt(
   vars: PromptVars = {},
   ctx: AssembleContext = {},
 ): Promise<AssembledPrompt | null> {
-  const cacheKey = `${typeKey ?? "_"}:${purpose}`;
-  const cached = rawBundleCache.get(cacheKey);
-  let rawBundle: RawBundle | null;
-
-  if (cached && cached.expires > Date.now()) {
-    rawBundle = cached.bundle;
-  } else {
-    rawBundle = await loadRawBundle(typeKey, purpose);
-    if (!rawBundle) return null;
-    rawBundleCache.set(cacheKey, { bundle: rawBundle, expires: Date.now() + CACHE_TTL_MS });
-  }
+  const genreBundle = ctx.genre ? await getRawBundle(genreTypeKey(ctx.genre), purpose) : null;
+  const rawBundle = genreBundle ?? (await getRawBundle(typeKey, purpose));
+  if (!rawBundle) return null;
+  const bookVars = ctx.genre && genreBundle ? await loadBookVars(ctx.genre) : {};
 
   const { systemParts, userParts } = assemblePartsFromRows(
     rawBundle.rows,
@@ -258,7 +290,7 @@ export async function assemblePrompt(
     vars,
     ctx,
   );
-  const fullVars = deriveVars(purpose, typeKey ?? undefined, vars, ctx);
+  const fullVars = { ...deriveVars(purpose, typeKey ?? undefined, vars, ctx), ...bookVars };
 
   return {
     templateId: rawBundle.template.id,

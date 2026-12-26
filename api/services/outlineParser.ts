@@ -28,8 +28,15 @@ export function parseOutlineJson(content: string): OutlineItem[] {
       difficulty: item.difficulty as OutlineItem["difficulty"],
       prerequisites: item.prerequisites as string | undefined,
       learningObjective: String(item.obj || item.learningObjective || item.goal || ""),
+      chapterForm: optionalText(item.f)?.slice(0, 50),
+      beat: optionalText(item.b),
+      hook: optionalText(item.h),
     }))
     .filter((item) => item.title && Number.isInteger(item.dayNumber));
+}
+
+function optionalText(value: unknown): string | undefined {
+  return (typeof value === "string" && value.trim()) || undefined;
 }
 
 /** 从首个数组里取出所有闭合的对象，忽略末尾被截断的那个 */

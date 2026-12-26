@@ -54,6 +54,8 @@ export const learningPlans = mysqlTable("learning_plans", {
   totalDays: int("total_days").notNull().default(30),
   status: mysqlEnum("status", ["active", "completed", "paused"]).default("active").notNull(),
   learningType: varchar("learning_type", { length: 30 }).default("abstract_logic").notNull(),
+  /** 网络关联型的子类（见 shared/genres.ts）；空值按通用写法生成 */
+  genre: varchar("genre", { length: 30 }),
   skillLevel: varchar("skill_level", { length: 10 }).default("l1").notNull(),
   currentDay: int("current_day").default(1).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -80,6 +82,10 @@ export const learningOutline = mysqlTable("learning_outline", {
   difficulty: mysqlEnum("difficulty", ["basic", "intermediate", "advanced"]),
   prerequisites: text("prerequisites"),
   learningObjective: text("learning_objective"),
+  /** 以下三列只有带子类的计划才有：本章写法、写哪一段、留给下一章的悬念 */
+  chapterForm: varchar("chapter_form", { length: 50 }),
+  beat: text("beat"),
+  hook: text("hook"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -423,3 +429,39 @@ export const aiGenerationLogs = mysqlTable(
 
 export type AiGenerationLog = typeof aiGenerationLogs.$inferSelect;
 export type InsertAiGenerationLog = typeof aiGenerationLogs.$inferInsert;
+
+// Book Frameworks - 各子类好书的编排框架；启用的行会拼进大纲（structure）和正文（craft）的 prompt
+export const bookFrameworks = mysqlTable(
+  "book_frameworks",
+  {
+    id: serial("id").primaryKey(),
+    /** 见 shared/genres.ts */
+    genre: varchar("genre", { length: 30 }).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    author: varchar("author", { length: 100 }).notNull(),
+    kind: mysqlEnum("kind", ["textbook", "trade"]).notNull(),
+    /** 全书靠什么组织，用于统计 */
+    pattern: mysqlEnum("pattern", [
+      "chronological",
+      "thematic",
+      "regional",
+      "doctrinal",
+      "problem_driven",
+      "multi_viewpoint",
+    ]).notNull(),
+    structure: text("structure").notNull(),
+    craft: text("craft").notNull(),
+    sourceUrl: varchar("source_url", { length: 500 }),
+    isActive: mysqlEnum("is_active", ["true", "false"]).default("true").notNull(),
+    sortOrder: int("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [uniqueIndex("uq_book_frameworks_genre_title").on(t.genre, t.title)],
+);
+
+export type BookFramework = typeof bookFrameworks.$inferSelect;
+export type InsertBookFramework = typeof bookFrameworks.$inferInsert;

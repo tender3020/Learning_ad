@@ -1,3 +1,4 @@
+import type { Genre } from "./genres";
 import type { LearningType } from "./typeEngine";
 import type { OutlineItem } from "./outlineTypes";
 import { getPhaseForDay, allocatePhases } from "./outlinePhases";
@@ -17,17 +18,23 @@ export interface DayContentPromptInput {
     | "prerequisites"
     | "learningObjective"
     | "estimatedMinutes"
+    | "chapterForm"
+    | "beat"
+    | "hook"
   >;
-  prevDay?: Pick<OutlineItem, "title" | "goal" | "learningObjective">;
+  prevDay?: Pick<OutlineItem, "title" | "goal" | "learningObjective" | "chapterForm" | "hook">;
+  nextDay?: Pick<OutlineItem, "title">;
   learningType: LearningType;
+  /** 网络关联型的子类；有值时按「书的一章」来写 */
+  genre?: Genre | null;
   skillLevel: string;
 }
 
 /** 构建每日学习内容 user prompt：只给今天的事实，结构与写法由 system prompt 规定 */
 export function buildDayContentPrompt(input: DayContentPromptInput): string {
-  const { planGoal, dayNumber, totalDays, today, prevDay, learningType, skillLevel } = input;
+  const { planGoal, dayNumber, totalDays, today, prevDay, nextDay, learningType, genre, skillLevel } = input;
 
-  const phases = allocatePhases(learningType, totalDays);
+  const phases = allocatePhases(learningType, totalDays, { genre });
   const phase =
     phases.find((p) => p.order === today.phaseOrder) ?? getPhaseForDay(phases, dayNumber);
   const phaseName = today.phaseName || phase?.name;
@@ -52,15 +59,31 @@ export function buildDayContentPrompt(input: DayContentPromptInput): string {
         `${prevDay.title}。目标：${prevDay.learningObjective || prevDay.goal}。今天在此基础上推进，不重讲。`,
     ],
   ];
+  if (genre) {
+    const isLast = dayNumber >= totalDays;
+    facts.push(
+      ["今天写哪一段", today.beat],
+      ["今日写法", today.chapterForm],
+      ["昨日写法", prevDay?.chapterForm],
+      ["昨日悬念", prevDay?.hook],
+      ["留给明天的悬念", isLast ? undefined : today.hook],
+      ["下一章", isLast ? undefined : nextDay?.title],
+      ["最后一章", isLast ? "今天要把全书讲完，不再留悬念。" : undefined],
+    );
+  }
 
-  return `请生成第 ${dayNumber} 天（共 ${totalDays} 天）的学习内容。
+  return `${
+    genre
+      ? `请写第 ${dayNumber} 章（全书共 ${totalDays} 章，每天一章）。`
+      : `请生成第 ${dayNumber} 天（共 ${totalDays} 天）的学习内容。`
+  }
 
 ${facts
   .filter(([, value]) => value)
   .map(([label, value]) => `【${label}】${value}`)
   .join("\n")}
 
-请用中文输出 Markdown，按 system prompt 规定的本阶段内容结构、章节格式和准确性要求来写。`;
+请用中文输出 Markdown，按 system prompt 规定的${genre ? "写法" : "本阶段内容结构"}、章节格式和准确性要求来写。`;
 }
 
 export type { OutlineItem };

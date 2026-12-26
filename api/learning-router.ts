@@ -5,6 +5,7 @@ import { getDb } from "./queries/connection";
 import { learningPlans, learningOutline, learningContents, quizResults, masteryScores, qaHistory, studySessions, generationTasks, assessments, assessmentAnswers } from "@db/schema";
 import { eq, and, count, desc, inArray } from "drizzle-orm";
 import { LEARNING_TYPES } from "@shared/typeEngine";
+import { GENRE_KEYS, resolveGenre } from "@shared/genres";
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
 import { removePlanUploads } from "./lib/uploads";
 
@@ -17,6 +18,7 @@ export const learningRouter = createRouter({
         subject: z.string().optional(),
         totalDays: z.number().int().min(1).max(365).default(30),
         learningType: z.string().optional(),
+        genre: z.enum(GENRE_KEYS).nullish(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -44,6 +46,7 @@ export const learningRouter = createRouter({
         status: "active",
         currentDay: 1,
         learningType,
+        genre: resolveGenre(learningType, input.genre),
       });
 
       const planId = Number(result[0].insertId);
@@ -184,6 +187,9 @@ export const learningRouter = createRouter({
             difficulty: z.enum(["basic", "intermediate", "advanced"]).optional(),
             prerequisites: z.string().optional(),
             learningObjective: z.string().optional(),
+            chapterForm: z.string().max(50).optional(),
+            beat: z.string().optional(),
+            hook: z.string().optional(),
           })
         ),
       })
@@ -224,6 +230,9 @@ export const learningRouter = createRouter({
             difficulty: item.difficulty || null,
             prerequisites: item.prerequisites || null,
             learningObjective: item.learningObjective || null,
+            chapterForm: item.chapterForm || null,
+            beat: item.beat || null,
+            hook: item.hook || null,
           }))
         );
       });
@@ -251,7 +260,7 @@ export const learningRouter = createRouter({
         .limit(1);
 
       if (plans.length === 0) {
-        return { outline: [] as typeof learningOutline.$inferSelect[], learningType: "", goal: "" };
+        return { outline: [] as typeof learningOutline.$inferSelect[], learningType: "", genre: null, goal: "" };
       }
 
       const outline = await db
@@ -263,6 +272,7 @@ export const learningRouter = createRouter({
       return {
         outline,
         learningType: (plans[0].learningType || "abstract_logic") as string,
+        genre: resolveGenre(plans[0].learningType, plans[0].genre),
         goal: plans[0].goal,
       };
     }),
