@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/hooks/useAuth";
 import { trpc } from "@/providers/trpc";
 import { applyThemePref, THEME_LABELS, type ThemePref } from "@/lib/theme";
-import WireframeSphere from "@/components/3d/WireframeSphere";
+import WireframeSphere from "@/components/3d/LazyWireframeSphere";
 import UserAvatar, { readImageAsJpeg } from "@/components/UserAvatar";
 import { Switch } from "@/components/ui/switch";
 import {

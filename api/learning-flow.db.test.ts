@@ -143,6 +143,16 @@ describe.skipIf(!process.env.DATABASE_URL)("学习流程（数据库）", () => 
     expect(await getConsecutiveStudyDays(db, userId, planId)).toBe(3);
   });
 
+  it("并发写入同一知识点时累加到同一行", async () => {
+    await Promise.all(
+      [3, 4, 5].map((minutes) =>
+        caller.mastery.recordStudy({ planId, dayNumber: 1, knowledgeName: "并发", minutes }),
+      ),
+    );
+    const rows = await db.select().from(masteryScores).where(eq(masteryScores.planId, planId));
+    expect(rows.map((row) => row.studyMinutes)).toEqual([12]);
+  });
+
   it("正文已更新时配图结果不会覆盖", async () => {
     const id = await addLesson(1, "旧课程");
     expect(await replaceMarkdownIfUnchanged(db, id, "旧课程", "旧课程+配图")).toBe(true);

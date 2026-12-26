@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import mermaid from "mermaid";
+import type { Mermaid } from "mermaid";
 
 type Palette = "dark" | "light" | "warm";
 
@@ -76,7 +76,7 @@ function themeVariables(palette: Palette) {
   };
 }
 
-function configureMermaid(palette: Palette, fontFamily: string) {
+function configureMermaid(mermaid: Mermaid, palette: Palette, fontFamily: string) {
   mermaid.initialize({
     startOnLoad: false,
     theme: palette === "dark" ? "dark" : "base",
@@ -460,11 +460,13 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
     let cancelled = false;
 
     const renderChart = () => {
-      const { palette, fontFamily } = readContext(boxRef.current);
-      configureMermaid(palette, fontFamily);
       const renderId = `mermaid-${reactId}-${renderCountRef.current++}`;
-      void mermaid
-        .render(renderId, trimmed)
+      void import("mermaid")
+        .then(({ default: mermaid }) => {
+          const { palette, fontFamily } = readContext(boxRef.current);
+          configureMermaid(mermaid, palette, fontFamily);
+          return mermaid.render(renderId, trimmed);
+        })
         .then(({ svg }) => {
           if (!cancelled) {
             setSvgHtml(svg);

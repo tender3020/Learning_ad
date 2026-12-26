@@ -1,10 +1,12 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import UserAvatar from "@/components/UserAvatar";
-import Dashboard from "@/pages/Dashboard";
+import PageLoader from "@/components/PageLoader";
 import SwipeCloseSheet from "@/components/layout/SwipeCloseSheet";
+
+const Dashboard = lazy(() => import("@/pages/Dashboard"));
 
 type MobileMenuDrawerProps = {
   open: boolean;
@@ -74,7 +76,9 @@ export default function MobileMenuDrawer({ open, onClose }: MobileMenuDrawerProp
       </div>
 
       <div className="flex-1 overflow-y-auto min-h-0 safe-area-pb" style={{ WebkitOverflowScrolling: "touch" }}>
-        <Dashboard embedded onPlanActivated={handlePlanActivated} />
+        <Suspense fallback={<PageLoader />}>
+          <Dashboard embedded onPlanActivated={handlePlanActivated} />
+        </Suspense>
       </div>
     </SwipeCloseSheet>
   );

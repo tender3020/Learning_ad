@@ -227,6 +227,7 @@ npm run dev            # http://localhost:3000
 
 - **全新空库**：`npm run db:migrate`，按 `db/migrations/` 依次建表。
 - **已有数据的库**（之前用 `db:push` 建的）：不要跑 `db:migrate`，基线迁移会因为表已存在而失败；继续用 `npm run db:push`，执行前先备份并核对它打印的变更。
+- **已有数据的库补索引**：运行 `npm run db:indexes`，只新增索引，可重复执行。如果提示有重复数据，先备份，再运行 `npm run db:indexes -- --dedupe` 合并后建唯一索引。
 - **改了 `db/schema.ts`**：运行 `npm run db:generate`，把生成的 SQL 和 `meta/` 一起提交。
 
 > **注意**：开发必须运行 `npm run dev`，访问 **http://localhost:3000**（非 5173）。Vite 与 Hono API 在同一进程。

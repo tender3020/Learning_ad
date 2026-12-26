@@ -77,10 +77,11 @@ export async function saveLesson(
   if (id) {
     await db.update(learningContents).set(values).where(eq(learningContents.id, id));
   } else {
-    const result = await db
+    const [result] = await db
       .insert(learningContents)
-      .values({ planId, outlineId, dayNumber, ...values });
-    id = Number(result[0].insertId);
+      .values({ planId, outlineId, dayNumber, ...values })
+      .onDuplicateKeyUpdate({ set: { id: sql`LAST_INSERT_ID(${learningContents.id})`, ...values } });
+    id = result.insertId;
   }
 
   void runIllustrationJob(db, userId, planId, dayNumber).catch((err) => {

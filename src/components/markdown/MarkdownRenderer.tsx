@@ -1,16 +1,16 @@
-import { memo, useMemo, useRef, useEffect, useState } from "react";
+import { lazy, memo, Suspense, useMemo, useRef, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
-import { oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { splitContentWithQuizzes, QuizCard } from "@/components/quiz/QuizRenderer";
 import MermaidDiagram from "./MermaidDiagram";
 import { preprocessMath } from "./mathPreprocess";
+import { codeBlockStyle } from "./codeBlockStyle";
 import { stripIllustrationMarkers } from "@shared/illustrationMarkers";
+
+const CodeHighlighter = lazy(() => import("./CodeHighlighter"));
 
 export type MarkdownVariant = "default" | "reading";
 
@@ -60,25 +60,18 @@ interface HighlightedCodeProps {
 function HighlightedCode({ language, codeString }: HighlightedCodeProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const scheme = useCodeScheme(containerRef);
-  const prismStyle = scheme === "light" ? oneLight : vscDarkPlus;
 
   return (
     <div ref={containerRef}>
-      <SyntaxHighlighter
-        style={prismStyle}
-        language={language}
-        PreTag="div"
-        customStyle={{
-          margin: "1rem 0",
-          borderRadius: "12px",
-          fontSize: "0.85rem",
-          lineHeight: "1.6",
-          background: "var(--pre-bg)",
-          border: "1px solid var(--pre-border)",
-        }}
+      <Suspense
+        fallback={
+          <pre style={{ ...codeBlockStyle, padding: "1em", overflow: "auto" }}>
+            <code>{codeString}</code>
+          </pre>
+        }
       >
-        {codeString}
-      </SyntaxHighlighter>
+        <CodeHighlighter scheme={scheme} language={language} code={codeString} />
+      </Suspense>
     </div>
   );
 }

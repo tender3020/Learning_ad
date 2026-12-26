@@ -40,7 +40,9 @@ export const verificationCodes = mysqlTable("verification_codes", {
   expiresAt: timestamp("expires_at").notNull(),
   used: mysqlEnum("used", ["true", "false"]).default("false").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  index("idx_verification_codes_phone").on(t.phone),
+]);
 
 export type VerificationCode = typeof verificationCodes.$inferSelect;
 export type InsertVerificationCode = typeof verificationCodes.$inferInsert;
@@ -61,7 +63,9 @@ export const learningPlans = mysqlTable("learning_plans", {
     .defaultNow()
     .notNull()
     .$onUpdate(() => new Date()),
-});
+}, (t) => [
+  index("idx_learning_plans_user").on(t.userId),
+]);
 
 export type LearningPlan = typeof learningPlans.$inferSelect;
 export type InsertLearningPlan = typeof learningPlans.$inferInsert;
@@ -81,7 +85,9 @@ export const learningOutline = mysqlTable("learning_outline", {
   prerequisites: text("prerequisites"),
   learningObjective: text("learning_objective"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  uniqueIndex("uq_learning_outline_plan_day").on(t.planId, t.dayNumber),
+]);
 
 export type LearningOutline = typeof learningOutline.$inferSelect;
 export type InsertLearningOutline = typeof learningOutline.$inferInsert;
@@ -100,7 +106,9 @@ export const learningContents = mysqlTable("learning_contents", {
     .defaultNow()
     .notNull()
     .$onUpdate(() => new Date()),
-});
+}, (t) => [
+  uniqueIndex("uq_learning_contents_plan_day").on(t.planId, t.dayNumber),
+]);
 
 export type LearningContent = typeof learningContents.$inferSelect;
 export type InsertLearningContent = typeof learningContents.$inferInsert;
@@ -120,7 +128,9 @@ export const masteryScores = mysqlTable("mastery_scores", {
     .notNull()
     .$onUpdate(() => new Date()),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  uniqueIndex("uq_mastery_scores_plan_user_name").on(t.planId, t.userId, t.knowledgeName),
+]);
 
 export type MasteryScore = typeof masteryScores.$inferSelect;
 export type InsertMasteryScore = typeof masteryScores.$inferInsert;
@@ -136,7 +146,9 @@ export const qaHistory = mysqlTable("qa_history", {
   context: text("context"),
   isAiGenerated: mysqlEnum("is_ai_generated", ["true", "false"]).default("true").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  index("idx_qa_history_plan_user_day").on(t.planId, t.userId, t.dayNumber),
+]);
 
 export type QAHistory = typeof qaHistory.$inferSelect;
 export type InsertQAHistory = typeof qaHistory.$inferInsert;
@@ -157,7 +169,9 @@ export const generationTasks = mysqlTable("generation_tasks", {
     .defaultNow()
     .notNull()
     .$onUpdate(() => new Date()),
-});
+}, (t) => [
+  index("idx_generation_tasks_plan").on(t.planId),
+]);
 
 export type GenerationTask = typeof generationTasks.$inferSelect;
 export type InsertGenerationTask = typeof generationTasks.$inferInsert;
@@ -172,7 +186,9 @@ export const studySessions = mysqlTable("study_sessions", {
   contentAccessed: mysqlEnum("content_accessed", ["true", "false"]).default("false").notNull(),
   qaInteractions: int("qa_interactions").default(0).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  index("idx_study_sessions_plan_user").on(t.planId, t.userId),
+]);
 
 export type StudySession = typeof studySessions.$inferSelect;
 export type InsertStudySession = typeof studySessions.$inferInsert;
@@ -190,7 +206,9 @@ export const quizResults = mysqlTable("quiz_results", {
   isCorrect: mysqlEnum("is_correct", ["true", "false"]).notNull(),
   attemptNumber: int("attempt_number").default(1).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  index("idx_quiz_results_plan_user").on(t.planId, t.userId),
+]);
 
 export type QuizResult = typeof quizResults.$inferSelect;
 export type InsertQuizResult = typeof quizResults.$inferInsert;
@@ -208,7 +226,9 @@ export const assessments = mysqlTable("assessments", {
   summary: text("summary"),
   status: mysqlEnum("status", ["pending", "completed"]).default("pending").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  index("idx_assessments_plan_user").on(t.planId, t.userId),
+]);
 
 export type Assessment = typeof assessments.$inferSelect;
 export type InsertAssessment = typeof assessments.$inferInsert;
@@ -229,7 +249,9 @@ export const assessmentAnswers = mysqlTable("assessment_answers", {
   difficulty: mysqlEnum("difficulty", ["basic", "intermediate", "advanced", "expert"]).default("basic").notNull(),
   isCorrect: mysqlEnum("is_correct", ["true", "false"]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  index("idx_assessment_answers_assessment").on(t.assessmentId),
+]);
 
 export type AssessmentAnswer = typeof assessmentAnswers.$inferSelect;
 export type InsertAssessmentAnswer = typeof assessmentAnswers.$inferInsert;
