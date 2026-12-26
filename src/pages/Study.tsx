@@ -266,7 +266,6 @@ export default function Study() {
 
     const prevDayItem =
       store.currentDay > 1 ? effectiveOutline[store.currentDay - 2] : undefined;
-    const nextDayItem = effectiveOutline[store.currentDay];
     const prompt = buildDayContentPrompt({
       planGoal: outlineData?.goal || store.goal || todayItem.title,
       dayNumber: store.currentDay,
@@ -294,7 +293,7 @@ export default function Study() {
             hook: prevDayItem.hook ?? undefined,
           }
         : undefined,
-      nextDay: nextDayItem && { title: nextDayItem.title },
+      chapterTitles: effectiveOutline.map((item) => item.title),
       learningType: planLearningType,
       genre: planGenre,
       skillLevel: assessmentResult?.skillLevel || "l1",

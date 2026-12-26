@@ -23,7 +23,8 @@ export interface DayContentPromptInput {
     | "hook"
   >;
   prevDay?: Pick<OutlineItem, "title" | "goal" | "learningObjective" | "chapterForm" | "hook">;
-  nextDay?: Pick<OutlineItem, "title">;
+  /** 全书各章标题，按天排列；让模型知道哪些事留给别的章节 */
+  chapterTitles?: string[];
   learningType: LearningType;
   /** 网络关联型的子类；有值时按「书的一章」来写 */
   genre?: Genre | null;
@@ -32,7 +33,7 @@ export interface DayContentPromptInput {
 
 /** 构建每日学习内容 user prompt：只给今天的事实，结构与写法由 system prompt 规定 */
 export function buildDayContentPrompt(input: DayContentPromptInput): string {
-  const { planGoal, dayNumber, totalDays, today, prevDay, nextDay, learningType, genre, skillLevel } = input;
+  const { planGoal, dayNumber, totalDays, today, prevDay, chapterTitles, learningType, genre, skillLevel } = input;
 
   const phases = allocatePhases(learningType, totalDays, { genre });
   const phase =
@@ -67,7 +68,7 @@ export function buildDayContentPrompt(input: DayContentPromptInput): string {
       ["昨日写法", prevDay?.chapterForm],
       ["昨日悬念", prevDay?.hook],
       ["留给明天的悬念", isLast ? undefined : today.hook],
-      ["下一章", isLast ? undefined : nextDay?.title],
+      ["全书目录", chapterTitles?.map((title, i) => `${i + 1} ${title}`).join("；")],
       ["最后一章", isLast ? "今天要把全书讲完，不再留悬念。" : undefined],
     );
   }

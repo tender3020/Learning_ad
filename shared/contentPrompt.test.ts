@@ -52,7 +52,7 @@ describe("buildDayContentPrompt", () => {
         hook: "杭州能让他躲开吗",
       },
       prevDay: { title: "同年登科", goal: "", chapterForm: "场景开场", hook: "新法会找上他吗" },
-      nextDay: { title: "西湖边的判官" },
+      chapterTitles: ["同年登科", "西湖边的判官"],
     };
 
     it("给出写法、内容范围和前后悬念，阶段取子类的定义", () => {
@@ -65,7 +65,7 @@ describe("buildDayContentPrompt", () => {
         "【昨日写法】场景开场",
         "【昨日悬念】新法会找上他吗",
         "【留给明天的悬念】杭州能让他躲开吗",
-        "【下一章】西湖边的判官",
+        "【全书目录】1 同年登科；2 西湖边的判官",
       ]) {
         expect(prompt).toContain(line);
       }
@@ -83,6 +83,7 @@ describe("buildDayContentPrompt", () => {
       expect(prompt).toContain("请生成第 5 天");
       expect(prompt).not.toContain("今日写法");
       expect(prompt).not.toContain("悬念");
+      expect(prompt).not.toContain("全书目录");
     });
   });
 });
