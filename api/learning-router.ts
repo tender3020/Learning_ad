@@ -1,9 +1,12 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { learningPlans, learningOutline, learningContents, quizResults, masteryScores, qaHistory, studySessions, assessments, assessmentAnswers } from "@db/schema";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { learningPlans, learningOutline, learningContents, quizResults, masteryScores, qaHistory, studySessions, generationTasks, assessments, assessmentAnswers } from "@db/schema";
+import { eq, and, count, desc, inArray } from "drizzle-orm";
 import { LEARNING_TYPES } from "@shared/typeEngine";
+import { MAX_ACTIVE_PLANS } from "@shared/plans";
+import { removePlanUploads } from "./lib/uploads";
 
 export const learningRouter = createRouter({
   // 创建学习计划
@@ -12,13 +15,24 @@ export const learningRouter = createRouter({
       z.object({
         goal: z.string().min(1, "学习目标不能为空"),
         subject: z.string().optional(),
-        totalDays: z.number().min(1).max(365).default(30),
+        totalDays: z.number().int().min(1).max(365).default(30),
         learningType: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       const userId = ctx.user.id;
+
+      const [{ active }] = await db
+        .select({ active: count() })
+        .from(learningPlans)
+        .where(and(eq(learningPlans.userId, userId), eq(learningPlans.status, "active")));
+      if (active >= MAX_ACTIVE_PLANS) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `最多同时进行 ${MAX_ACTIVE_PLANS} 个学习计划，请先完成或删除一个`,
+        });
+      }
 
       const learningType = LEARNING_TYPES.find((type) => type === input.learningType) ?? "abstract_logic";
 
@@ -84,7 +98,7 @@ export const learningRouter = createRouter({
     .input(
       z.object({
         planId: z.number(),
-        currentDay: z.number(),
+        currentDay: z.number().int().min(1),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -92,7 +106,7 @@ export const learningRouter = createRouter({
       const userId = ctx.user.id;
 
       const existing = await db
-        .select({ currentDay: learningPlans.currentDay })
+        .select({ currentDay: learningPlans.currentDay, totalDays: learningPlans.totalDays })
         .from(learningPlans)
         .where(
           and(
@@ -106,21 +120,26 @@ export const learningRouter = createRouter({
         return { success: false };
       }
 
-      // 进度只前进不回退：回看已学过的天不应把列表进度重置回去
-      const nextDay = Math.max(existing[0].currentDay, input.currentDay);
-
-      await db
-        .update(learningPlans)
-        .set({
-          currentDay: nextDay,
-          updatedAt: new Date(),
-        })
+      const [{ completed }] = await db
+        .select({ completed: count() })
+        .from(learningContents)
         .where(
           and(
-            eq(learningPlans.id, input.planId),
-            eq(learningPlans.userId, userId)
+            eq(learningContents.planId, input.planId),
+            eq(learningContents.isGenerated, "completed")
           )
         );
+
+      // 进度只前进不回退，且最多比已生成的课程数多一天：跳着看后面的课不算学到了那里
+      const { currentDay, totalDays } = existing[0];
+      const nextDay = Math.max(currentDay, Math.min(input.currentDay, completed + 1, totalDays));
+
+      if (nextDay !== currentDay) {
+        await db
+          .update(learningPlans)
+          .set({ currentDay: nextDay, updatedAt: new Date() })
+          .where(eq(learningPlans.id, input.planId));
+      }
 
       return { success: true, currentDay: nextDay };
     }),
@@ -189,14 +208,10 @@ export const learningRouter = createRouter({
         throw new Error("学习计划不存在");
       }
 
-      // 删除旧的大纲
-      await db
-        .delete(learningOutline)
-        .where(eq(learningOutline.planId, input.planId));
-
-      // 插入新的大纲
-      if (input.outline.length > 0) {
-        await db.insert(learningOutline).values(
+      await db.transaction(async (tx) => {
+        await tx.delete(learningOutline).where(eq(learningOutline.planId, input.planId));
+        if (input.outline.length === 0) return;
+        await tx.insert(learningOutline).values(
           input.outline.map((item) => ({
             planId: input.planId,
             dayNumber: item.dayNumber,
@@ -211,7 +226,7 @@ export const learningRouter = createRouter({
             learningObjective: item.learningObjective || null,
           }))
         );
-      }
+      });
 
       return { success: true, count: input.outline.length };
     }),
@@ -275,55 +290,31 @@ export const learningRouter = createRouter({
         throw new Error("学习计划不存在或无权限删除");
       }
 
-      // 1. 删除学习内容
-      await db
-        .delete(learningContents)
-        .where(eq(learningContents.planId, input.planId));
+      const { planId } = input;
+      await db.transaction(async (tx) => {
+        await tx.delete(learningContents).where(eq(learningContents.planId, planId));
+        await tx.delete(learningOutline).where(eq(learningOutline.planId, planId));
+        await tx.delete(quizResults).where(eq(quizResults.planId, planId));
+        await tx.delete(masteryScores).where(eq(masteryScores.planId, planId));
+        await tx.delete(qaHistory).where(eq(qaHistory.planId, planId));
+        await tx.delete(studySessions).where(eq(studySessions.planId, planId));
+        await tx.delete(generationTasks).where(eq(generationTasks.planId, planId));
 
-      // 2. 删除学习大纲
-      await db
-        .delete(learningOutline)
-        .where(eq(learningOutline.planId, input.planId));
-
-      // 3. 删除答题记录
-      await db
-        .delete(quizResults)
-        .where(eq(quizResults.planId, input.planId));
-
-      // 4. 删除掌握度记录
-      await db
-        .delete(masteryScores)
-        .where(eq(masteryScores.planId, input.planId));
-
-      // 5. 删除问答历史
-      await db
-        .delete(qaHistory)
-        .where(eq(qaHistory.planId, input.planId));
-
-      // 6. 删除学习会话
-      await db
-        .delete(studySessions)
-        .where(eq(studySessions.planId, input.planId));
-
-      // 7. 删除评估及答题记录
-      const assessmentList = await db
-        .select({ id: assessments.id })
-        .from(assessments)
-        .where(eq(assessments.planId, input.planId));
-      const assessmentIds = assessmentList.map((a) => a.id);
-      if (assessmentIds.length > 0) {
-        await db
+        const planAssessments = tx
+          .select({ id: assessments.id })
+          .from(assessments)
+          .where(eq(assessments.planId, planId));
+        await tx
           .delete(assessmentAnswers)
-          .where(inArray(assessmentAnswers.assessmentId, assessmentIds));
-        await db
-          .delete(assessments)
-          .where(eq(assessments.planId, input.planId));
-      }
+          .where(inArray(assessmentAnswers.assessmentId, planAssessments));
+        await tx.delete(assessments).where(eq(assessments.planId, planId));
 
-      // 8. 最后删除计划本身
-      await db
-        .delete(learningPlans)
-        .where(eq(learningPlans.id, input.planId));
+        await tx.delete(learningPlans).where(eq(learningPlans.id, planId));
+      });
+
+      await removePlanUploads(planId).catch((error) => {
+        console.error(`[deletePlan] 配图清理失败 plan=${planId}:`, error);
+      });
 
       return { success: true, deletedPlanId: input.planId };
     }),

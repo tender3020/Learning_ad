@@ -57,6 +57,7 @@ export async function generateWanxiangImage(prompt: string): Promise<string> {
         thinking_mode: true,
       },
     }),
+    signal: AbortSignal.timeout(180_000),
   });
 
   const data = (await response.json()) as WanxiangResponse;

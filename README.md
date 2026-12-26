@@ -140,9 +140,11 @@ MasteryScore = min(100, round(
 | 学习时长 | `studyMinutes / targetMinutes × 100`，上限 100 |
 | 问答互动 | `questionsAsked × 20 + correctAnswers × 10`，上限 100 |
 | 练习正确率 | 加权正确率（见下表），上限 100 |
-| 学习频率 | `consecutiveDays × 14.3`，7 天连续 = 100 |
+| 学习频率 | `consecutiveDays × 14.3`，7 天连续 = 100；按计划统计学习、问答、答题的日期 |
 
 ### 答题权重衰减
+
+次数按题目计算，同一课的不同题目互不影响。
 
 | 答题次数 | 权重 |
 |----------|------|
@@ -163,7 +165,8 @@ MasteryScore = min(100, round(
 
 ## 多计划管理
 
-- 最多 **7 个** `active` 计划；`completed` 不计入上限
+- 最多 **7 个** `active` 计划（`shared/plans.ts`，服务端 `createPlan` 校验）；`completed` 不计入上限
+- 进度 `currentDay` 只前进不回退，且最多比已生成的课程数多一天
 - 支持 `paused` 暂停与恢复
 - localStorage 键名：`yizhi_learning_state_${userId}`，登出 / 切换用户时自动隔离
 
@@ -187,7 +190,7 @@ explanation: React 使用虚拟 DOM 来提高渲染性能。
 
 ## 智能配图管线
 
-内容保存（`content.saveContent`）后，后台异步执行 `runIllustrationJob`：
+内容保存（`saveLesson`）后，后台异步执行 `runIllustrationJob`：
 
 ```
 Markdown 全文
@@ -303,7 +306,8 @@ npm run test           # Vitest
 用户输入学习目标（Onboarding）
   → detectLearningType（DeepSeek）
   → 能力评估 quiz
-  → generateOutline → saveOutline
+  → generateOutline → 用户确认
+  → createPlan → saveOutline
   → 跳转 Dashboard
 ```
 
@@ -313,7 +317,7 @@ npm run test           # Vitest
 Study 页点击生成
   → POST /api/ai/stream（DeepSeek SSE，typeEngine 系统 prompt）
   → 流式展示 Markdown
-  → saveContent 写入 learning_contents
+  → 服务端读完上游后 saveLesson 写入 learning_contents（浏览器断开也会保存）
   → 后台 runIllustrationJob 生成配图
   → 前端轮询 getContent 刷新
 ```
@@ -338,8 +342,9 @@ Study 页点击生成
 │   ├── *-router.ts             # 业务路由（learning、content、qa、mastery…）
 │   ├── services/
 │   │   ├── aiService.ts        # DeepSeek 调用（大纲、流式内容、评估）
+│   │   ├── contentService.ts   # 课程保存、生成占用、配图任务
 │   │   ├── contentImageService.ts  # 配图提取与生成
-│   │   ├── qaService.ts        # 问答上下文与流式保存
+│   │   ├── qaService.ts        # 问答上下文与保存
 │   │   └── masteryService.ts   # 掌握度算法
 │   └── lib/
 │       ├── deepseek.ts         # DeepSeek HTTP 客户端
@@ -394,7 +399,8 @@ Study 页点击生成
 
 1. 检查 `.env` 中 `DASHSCOPE_API_KEY` 是否配置（万相插画需要）
 2. 保存内容后等待后台生成（约 1–3 分钟）
-3. 抽象/操作类内容可能使用 Mermaid 图表，存于 `/uploads/content-diagrams/`
+3. 确认图片在项目根目录的 `data/uploads/` 下，且运行服务的用户对该目录有写权限
+4. 抽象/操作类内容可能使用 Mermaid 图表，存于 `/uploads/content-diagrams/`
 
 ### Q: 如何降低配图 API 成本？
 

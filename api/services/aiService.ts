@@ -6,7 +6,8 @@ import {
 import { allocatePhases, type AllocatedPhase } from "@shared/outlinePhases";
 import { validateOutline } from "@shared/outlineValidation";
 import type { OutlineItem } from "@shared/outlineTypes";
-import { chatCompletion } from "../lib/deepseek";
+import { chatCompletion, STREAM_TIMEOUT_MS } from "../lib/deepseek";
+import { parseOutlineJson } from "./outlineParser";
 import { assemblePrompt, logAIGeneration } from "./promptService";
 
 export type { OutlineItem } from "@shared/outlineTypes";
@@ -73,6 +74,16 @@ export async function detectLearningType(
   return { type, reason };
 }
 
+/** 每个补全请求的天数，要保证输出远小于 max_tokens */
+const REPAIR_BATCH_DAYS = 25;
+/** 允许用阶段默认主题填充的比例，超过则报错，不能把模板当成功结果 */
+const MAX_PLACEHOLDER_RATIO = 0.1;
+
+function countMissingDays(outline: OutlineItem[], totalDays: number): number {
+  const days = new Set(outline.map((item) => item.dayNumber));
+  return Array.from({ length: totalDays }, (_, i) => i + 1).filter((day) => !days.has(day)).length;
+}
+
 export async function generateOutline(
   goal: string,
   totalDays: number,
@@ -84,23 +95,20 @@ export async function generateOutline(
   const phases = allocatePhases(learningType, totalDays);
   let outline = await generateFullOutlineOnce(goal, learningType, skillLevel, totalDays, phases, userId, planId);
 
-  if (outline.length < Math.ceil(totalDays * 0.6)) {
-    const repaired = await repairMissingOutlineDays(
-      goal,
-      learningType,
-      skillLevel,
-      phases,
-      outline,
-      totalDays,
-    );
-    if (repaired.length > outline.length) outline = repaired;
+  // 长计划的输出会撞上 max_tokens，缺的天分批补齐；第二轮只补上一轮仍缺的
+  for (let round = 0; round < 2 && countMissingDays(outline, totalDays) > 0; round++) {
+    outline = await repairMissingOutlineDays(goal, learningType, skillLevel, phases, outline, totalDays);
   }
 
-  outline = fillMissingOutlineDays(outline, phases, totalDays);
-
-  if (outline.length === 0) {
-    throw new Error("大纲生成失败：AI 未返回有效数据，请重试");
+  const missing = countMissingDays(outline, totalDays);
+  if (missing > totalDays * MAX_PLACEHOLDER_RATIO) {
+    throw new Error(`大纲生成不完整（${totalDays} 天中缺 ${missing} 天），请重试`);
   }
+  if (missing > 0) {
+    console.warn(`[generateOutline] ${missing}/${totalDays} 天使用阶段默认主题`);
+  }
+
+  outline = mergePhaseOutlines(phases, outline, totalDays);
 
   const validation = validateOutline(outline, totalDays);
   if (!validation.valid) {
@@ -205,14 +213,6 @@ function abortAfter(ms: number): AbortSignal | undefined {
   }
 }
 
-function fillMissingOutlineDays(
-  outline: OutlineItem[],
-  phases: AllocatedPhase[],
-  totalDays: number,
-): OutlineItem[] {
-  return mergePhaseOutlines(phases, [outline], totalDays);
-}
-
 async function repairMissingOutlineDays(
   goal: string,
   learningType: LearningType,
@@ -228,6 +228,24 @@ async function repairMissingOutlineDays(
   }
   if (missing.length === 0) return existing;
 
+  const batches: number[][] = [];
+  for (let i = 0; i < missing.length; i += REPAIR_BATCH_DAYS) {
+    batches.push(missing.slice(i, i + REPAIR_BATCH_DAYS));
+  }
+  const results = await Promise.all(
+    batches.map((days) => requestOutlineDays(goal, learningType, skillLevel, phases, existing, days)),
+  );
+  return [...existing, ...results.flat()];
+}
+
+async function requestOutlineDays(
+  goal: string,
+  learningType: LearningType,
+  skillLevel: string,
+  phases: AllocatedPhase[],
+  existing: OutlineItem[],
+  missing: number[],
+): Promise<OutlineItem[]> {
   const missingByPhase = missing.map((day) => {
     const phase = phases.find((p) => day >= p.startDay && day <= p.endDay);
     return phase ? `第${day}天→阶段「${phase.name}」（${phase.outlineTitleGuide}；禁止：${phase.outlineAvoid}）` : `第${day}天`;
@@ -236,7 +254,7 @@ async function repairMissingOutlineDays(
   const known = existing
     .slice()
     .sort((a, b) => a.dayNumber - b.dayNumber)
-    .slice(0, 12)
+    .slice(-60)
     .map((item) => `D${item.dayNumber}:${item.title}`)
     .join("；");
 
@@ -257,36 +275,34 @@ ${missingByPhase.join("\n")}`,
           },
         ],
         temperature: 0.3,
-        max_tokens: Math.min(2048, 200 + missing.length * getOutlineTokensPerDay(learningType)),
+        max_tokens: 400 + missing.length * getOutlineTokensPerDay(learningType) * 2,
         response_format: { type: "json_object" },
       },
       { signal: abortAfter(60_000) },
     );
   } catch {
-    return existing;
+    return [];
   }
 
-  if (!response.ok) return existing;
+  if (!response.ok) return [];
   const data = (await response.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
-  const extra = parseOutlineJson(data.choices?.[0]?.message?.content || "").map((item) => {
-    const phase = phases.find((p) => item.dayNumber >= p.startDay && item.dayNumber <= p.endDay);
-    return phase ? normalizeOutlineItem(item, phase) : item;
-  });
-  return [...existing, ...extra];
+  const wanted = new Set(missing);
+  return parseOutlineJson(data.choices?.[0]?.message?.content || "")
+    .filter((item) => wanted.has(item.dayNumber))
+    .map((item) => {
+      const phase = phases.find((p) => item.dayNumber >= p.startDay && item.dayNumber <= p.endDay);
+      return phase ? normalizeOutlineItem(item, phase) : item;
+    });
 }
 
 function mergePhaseOutlines(
   phases: AllocatedPhase[],
-  phaseResults: OutlineItem[][],
+  outline: OutlineItem[],
   totalDays: number,
 ): OutlineItem[] {
-  const flat = phaseResults.flat();
-  const byDay = new Map<number, OutlineItem>();
-  for (const item of flat) {
-    byDay.set(item.dayNumber, item);
-  }
+  const byDay = new Map(outline.map((item) => [item.dayNumber, item]));
 
   const merged: OutlineItem[] = [];
   for (let day = 1; day <= totalDays; day++) {
@@ -315,37 +331,6 @@ function mergePhaseOutlines(
     }
   }
   return merged;
-}
-
-function parseOutlineJson(content: string): OutlineItem[] {
-  try {
-    let jsonStr = content.trim();
-    if (!jsonStr) return [];
-    jsonStr = jsonStr.replace(/^```(?:json)?\s*/, "").replace(/\s*```\s*$/, "").trim();
-    const lastArrayEnd = jsonStr.lastIndexOf("]");
-    if (lastArrayEnd > 0 && jsonStr.startsWith("[")) {
-      jsonStr = jsonStr.slice(0, lastArrayEnd + 1);
-    }
-    const parsed = JSON.parse(jsonStr);
-    const outline = Array.isArray(parsed)
-      ? parsed
-      : parsed.o || parsed.outline || parsed.days || parsed.data;
-    if (!Array.isArray(outline)) return [];
-    return outline.map((item: Record<string, unknown>, index: number) => ({
-      dayNumber: Number(item.d ?? item.dayNumber ?? index + 1),
-      title: String(item.t || item.title || ""),
-      goal: String(item.obj || item.goal || item.learningObjective || ""),
-      keywords: String(item.k || item.keywords || ""),
-      estimatedMinutes: (item.estimatedMinutes as number) || 30,
-      phaseName: item.phaseName as string | undefined,
-      phaseOrder: item.phaseOrder as number | undefined,
-      difficulty: item.difficulty as OutlineItem["difficulty"],
-      prerequisites: item.prerequisites as string | undefined,
-      learningObjective: String(item.obj || item.learningObjective || item.goal || ""),
-    }));
-  } catch {
-    return [];
-  }
 }
 
 function normalizeOutlineItem(item: OutlineItem, phase: AllocatedPhase): OutlineItem {
@@ -571,7 +556,6 @@ export async function streamQAWithContext(
   question: string,
   dayContext: DayQAContext,
   history: ChatMessage[],
-  signal?: AbortSignal,
 ): Promise<Response> {
   const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
     { role: "system", content: await buildQASystemPrompt(dayContext) },
@@ -586,7 +570,7 @@ export async function streamQAWithContext(
       temperature: 0.7,
       max_tokens: 4000,
     },
-    { signal },
+    { signal: AbortSignal.timeout(STREAM_TIMEOUT_MS) },
   );
 }
 
@@ -633,7 +617,7 @@ export async function streamContent(
       temperature: assembled.temperature,
       max_tokens: assembled.maxTokens,
     },
-    { signal: meta.signal },
+    { signal: meta.signal ?? AbortSignal.timeout(STREAM_TIMEOUT_MS) },
   );
 }
 

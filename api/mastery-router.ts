@@ -1,13 +1,9 @@
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { masteryScores, quizResults } from "@db/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
-import {
-  computeQuizScore,
-  computeMasteryScore,
-  recordQAMastery,
-} from "./services/masteryService";
+import { masteryScores, quizResults, studySessions } from "@db/schema";
+import { eq, and, count, desc, sql } from "drizzle-orm";
+import { applyMasteryDelta } from "./services/masteryService";
 
 /**
  * ============================================================================
@@ -31,13 +27,13 @@ import {
  *   - 每次提问 +20分，每次正确回答额外 +10分
  *
  * QuizScore = weightedCorrectRate * 100
- *   - 首次答题权重 1.0，第二次 0.7，第三次 0.5，之后 0.3
+ *   - 按题目计次：首次答题权重 1.0，第二次 0.7，第三次 0.5，之后 0.3
  *   - 加权正确率 = Σ(correct_i * weight_i) / Σ(weight_i)
  *   - 如果没有答题记录，QuizScore = 0
  *
  * FrequencyScore = min(100, consecutiveStudyDays * 14.3)
  *   - 7天连续学习 = 100分
- *   - 从 quizResults 和 studySessions 综合判断
+ *   - 按计划统计 studySessions、qaHistory、quizResults 中有记录的日期
  * ============================================================================
  */
 
@@ -47,8 +43,9 @@ export const masteryRouter = createRouter({
     .input(
       z.object({
         planId: z.number(),
+        dayNumber: z.number().int().positive().optional(),
         knowledgeName: z.string(),
-        minutes: z.number().min(1),
+        minutes: z.number().int().min(1),
         targetMinutes: z.number().default(30),
       })
     )
@@ -56,70 +53,18 @@ export const masteryRouter = createRouter({
       const db = getDb();
       const userId = ctx.user.id;
 
-      // 查找或创建记录
-      const existing = await db
-        .select()
-        .from(masteryScores)
-        .where(
-          and(
-            eq(masteryScores.userId, userId),
-            eq(masteryScores.planId, input.planId),
-            eq(masteryScores.knowledgeName, input.knowledgeName)
-          )
-        )
-        .limit(1);
-
-      let record = existing[0];
-
-      if (record) {
-        const newStudyMinutes = record.studyMinutes + input.minutes;
-        // 计算 quizScore
-        const quizScore = await computeQuizScore(db, userId, input.planId, input.knowledgeName);
-        // 计算新的掌握度
-        const newScore = computeMasteryScore({
-          studyMinutes: newStudyMinutes,
-          targetMinutes: input.targetMinutes,
-          questionsAsked: record.questionsAsked,
-          correctAnswers: record.correctAnswers,
-          quizScore,
-          consecutiveDays: 1, // 简化处理
-        });
-
-        await db
-          .update(masteryScores)
-          .set({
-            studyMinutes: newStudyMinutes,
-            masteryScore: newScore,
-            updatedAt: new Date(),
-          })
-          .where(eq(masteryScores.id, record.id));
-
-        record = { ...record, studyMinutes: newStudyMinutes, masteryScore: newScore };
-      } else {
-        const result = await db.insert(masteryScores).values({
+      if (input.dayNumber) {
+        await db.insert(studySessions).values({
           userId,
           planId: input.planId,
-          knowledgeName: input.knowledgeName,
-          masteryScore: computeMasteryScore({
-            studyMinutes: input.minutes,
-            targetMinutes: input.targetMinutes,
-            questionsAsked: 0,
-            correctAnswers: 0,
-            quizScore: 0,
-            consecutiveDays: 1,
-          }),
-          studyMinutes: input.minutes,
+          dayNumber: input.dayNumber,
+          durationMinutes: input.minutes,
+          contentAccessed: "true",
         });
-
-        const newRecord = await db
-          .select()
-          .from(masteryScores)
-          .where(eq(masteryScores.id, Number(result[0].insertId)))
-          .limit(1);
-        record = newRecord[0];
       }
 
-      return { success: true, masteryScore: record.masteryScore, studyMinutes: record.studyMinutes };
+      const result = await applyMasteryDelta(db, { ...input, userId }, { studyMinutes: input.minutes });
+      return { success: true, ...result };
     }),
 
   // ---- 记录问答互动并重新计算掌握度 ----
@@ -133,62 +78,12 @@ export const masteryRouter = createRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
-      const userId = ctx.user.id;
-
-      const result = await recordQAMastery(
-        db,
-        userId,
-        input.planId,
-        input.knowledgeName,
-        input.targetMinutes,
+      const { masteryScore } = await applyMasteryDelta(
+        getDb(),
+        { ...input, userId: ctx.user.id },
+        { questionsAsked: 1, correctAnswers: input.isCorrect ? 1 : 0 },
       );
-
-      if (input.isCorrect) {
-        const existing = await db
-          .select()
-          .from(masteryScores)
-          .where(
-            and(
-              eq(masteryScores.userId, userId),
-              eq(masteryScores.planId, input.planId),
-              eq(masteryScores.knowledgeName, input.knowledgeName),
-            ),
-          )
-          .limit(1);
-
-        if (existing[0]) {
-          const record = existing[0];
-          const newCorrectAnswers = record.correctAnswers + 1;
-          const quizScore = await computeQuizScore(
-            db,
-            userId,
-            input.planId,
-            input.knowledgeName,
-          );
-          const masteryScore = computeMasteryScore({
-            studyMinutes: record.studyMinutes,
-            targetMinutes: input.targetMinutes,
-            questionsAsked: record.questionsAsked,
-            correctAnswers: newCorrectAnswers,
-            quizScore,
-            consecutiveDays: 1,
-          });
-
-          await db
-            .update(masteryScores)
-            .set({
-              correctAnswers: newCorrectAnswers,
-              masteryScore,
-              updatedAt: new Date(),
-            })
-            .where(eq(masteryScores.id, record.id));
-
-          return { success: true, masteryScore };
-        }
-      }
-
-      return { success: true, masteryScore: result.masteryScore };
+      return { success: true, masteryScore };
     }),
 
   // ---- 提交答题结果并重新计算掌握度 ----
@@ -209,23 +104,20 @@ export const masteryRouter = createRouter({
       const db = getDb();
       const userId = ctx.user.id;
 
-      // 1. 计算该知识点的答题次数
-      const existingQuizzes = await db
-        .select()
+      // 次数按题目计：同一天的第二道题也是「首次作答」
+      const [{ previous }] = await db
+        .select({ previous: count() })
         .from(quizResults)
         .where(
           and(
             eq(quizResults.userId, userId),
             eq(quizResults.planId, input.planId),
-            eq(quizResults.knowledgeName, input.knowledgeName)
+            eq(quizResults.knowledgeName, input.knowledgeName),
+            eq(quizResults.question, input.question)
           )
-        )
-        .orderBy(desc(quizResults.createdAt))
-        .limit(1);
+        );
+      const attemptNumber = previous + 1;
 
-      const attemptNumber = existingQuizzes.length > 0 ? existingQuizzes[0].attemptNumber + 1 : 1;
-
-      // 2. 保存答题记录
       await db.insert(quizResults).values({
         userId,
         planId: input.planId,
@@ -238,64 +130,12 @@ export const masteryRouter = createRouter({
         attemptNumber,
       });
 
-      // 3. 计算新的 quizScore
-      const quizScore = await computeQuizScore(db, userId, input.planId, input.knowledgeName);
-
-      // 4. 更新掌握度记录
-      const existingMastery = await db
-        .select()
-        .from(masteryScores)
-        .where(
-          and(
-            eq(masteryScores.userId, userId),
-            eq(masteryScores.planId, input.planId),
-            eq(masteryScores.knowledgeName, input.knowledgeName)
-          )
-        )
-        .limit(1);
-
-      if (existingMastery.length > 0) {
-        const record = existingMastery[0];
-        const newCorrectAnswers = record.correctAnswers + (input.isCorrect ? 1 : 0);
-        const newScore = computeMasteryScore({
-          studyMinutes: record.studyMinutes,
-          targetMinutes: input.targetMinutes,
-          questionsAsked: record.questionsAsked,
-          correctAnswers: newCorrectAnswers,
-          quizScore,
-          consecutiveDays: 1,
-        });
-
-        await db
-          .update(masteryScores)
-          .set({
-            correctAnswers: newCorrectAnswers,
-            masteryScore: newScore,
-            updatedAt: new Date(),
-          })
-          .where(eq(masteryScores.id, record.id));
-
-        return { success: true, masteryScore: newScore, isCorrect: input.isCorrect, attemptNumber };
-      }
-
-      // 创建新的掌握度记录
-      const result = await db.insert(masteryScores).values({
-        userId,
-        planId: input.planId,
-        knowledgeName: input.knowledgeName,
-        masteryScore: computeMasteryScore({
-          studyMinutes: 0,
-          targetMinutes: input.targetMinutes,
-          questionsAsked: 0,
-          correctAnswers: input.isCorrect ? 1 : 0,
-          quizScore,
-          consecutiveDays: 1,
-        }),
-        correctAnswers: input.isCorrect ? 1 : 0,
-      });
-      const newRecord = await db.select().from(masteryScores).where(eq(masteryScores.id, Number(result[0].insertId))).limit(1);
-
-      return { success: true, masteryScore: newRecord[0].masteryScore, isCorrect: input.isCorrect, attemptNumber };
+      const { masteryScore } = await applyMasteryDelta(
+        db,
+        { ...input, userId },
+        { correctAnswers: input.isCorrect ? 1 : 0 },
+      );
+      return { success: true, masteryScore, isCorrect: input.isCorrect, attemptNumber };
     }),
 
   // ---- 获取掌握度评分列表 ----
@@ -326,21 +166,32 @@ export const masteryRouter = createRouter({
       const db = getDb();
       const userId = ctx.user.id;
 
-      const scores = await db
-        .select({
-          avgScore: sql<number>`AVG(${masteryScores.masteryScore})`,
-          totalTopics: sql<number>`COUNT(*)`,
-          totalQuestions: sql<number>`SUM(${masteryScores.questionsAsked})`,
-          totalStudyMinutes: sql<number>`SUM(${masteryScores.studyMinutes})`,
-        })
-        .from(masteryScores)
-        .where(
-          and(
-            eq(masteryScores.userId, userId),
-            eq(masteryScores.planId, input.planId)
-          )
-        );
+      const inPlan = (table: typeof masteryScores | typeof quizResults) =>
+        and(eq(table.userId, userId), eq(table.planId, input.planId));
 
-      return scores[0] || { avgScore: 0, totalTopics: 0, totalQuestions: 0, totalStudyMinutes: 0 };
+      const [[scores], [quiz]] = await Promise.all([
+        db
+          .select({
+            avgScore: sql<number>`COALESCE(AVG(${masteryScores.masteryScore}), 0)`.mapWith(Number),
+            totalTopics: count(),
+            totalQuestions: sql<number>`COALESCE(SUM(${masteryScores.questionsAsked}), 0)`.mapWith(Number),
+            totalStudyMinutes: sql<number>`COALESCE(SUM(${masteryScores.studyMinutes}), 0)`.mapWith(Number),
+          })
+          .from(masteryScores)
+          .where(inPlan(masteryScores)),
+        db
+          .select({
+            total: count(),
+            correct: sql<number>`COALESCE(SUM(${quizResults.isCorrect} = 'true'), 0)`.mapWith(Number),
+          })
+          .from(quizResults)
+          .where(inPlan(quizResults)),
+      ]);
+
+      return {
+        ...scores,
+        quizCorrect: quiz.correct,
+        quizAccuracy: quiz.total > 0 ? Math.round((quiz.correct / quiz.total) * 100) : 0,
+      };
     }),
 });

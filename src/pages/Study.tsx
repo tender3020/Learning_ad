@@ -4,6 +4,8 @@ import { trpc } from "@/providers/trpc";
 import { useAuth } from "@/hooks/useAuth";
 import { useLearningStore } from "@/stores/useLearningStore";
 import { aiService } from "@/services/aiService";
+import { useLesson } from "@/hooks/useLesson";
+import { useStudyTimer } from "@/hooks/useStudyTimer";
 import { useTtsPlayer } from "@/hooks/useTtsPlayer";
 import { useReadingPrefs } from "@/hooks/useReadingPrefs";
 import { setNativeStatusBarVisible } from "@/lib/nativeStatusBar";
@@ -107,24 +109,18 @@ function collectChrome(scroller: HTMLElement) {
 export default function Study() {
   const store = useLearningStore();
 
-  const [content, setContent] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [isStreaming, setIsStreaming] = useState(false);
   const [question, setQuestion] = useState("");
   const [showQA, setShowQA] = useState(false);
   const [showOutline, setShowOutline] = useState(false);
   const [qaMessages, setQaMessages] = useState<Array<{ type: "user" | "ai"; text: string }>>([]);
   const [isAiTyping, setIsAiTyping] = useState(false);
-  const [error, setError] = useState("");
   const qaChunkRef = useRef("");
   const qaFlushRef = useRef<number | null>(null);
-  const qaStreamingRef = useRef(false);
+  /** 当前显示的流式回答；切换天后置空，旧回答的回调据此忽略界面更新 */
+  const qaRunRef = useRef<symbol | null>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
-  const prevContentLenRef = useRef(0);
   const scrollRafRef = useRef<number | null>(null);
-  const studyMinutesRef = useRef(0); // 学习时长追踪（分钟）
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const readingSessionStartRef = useRef<number | null>(null);
   const tts = useTtsPlayer();
   const { prefs: readingPrefs, setPrefs: setReadingPrefs, setFontFamily, fontLoading } = useReadingPrefs();
@@ -134,7 +130,6 @@ export default function Study() {
 
   const [showBreakReminder, setShowBreakReminder] = useState(false);
   const [breakDismissed, setBreakDismissed] = useState(false);
-  const [isIllustrating, setIsIllustrating] = useState(false);
 
   const activeDayRef = useRef<HTMLButtonElement>(null);
 
@@ -146,10 +141,18 @@ export default function Study() {
   );
   const dbOutline = outlineData?.outline || [];
   const planLearningType = (outlineData?.learningType as LearningType) || "abstract_logic";
-  const { data: existingContent } = trpc.content.getContent.useQuery(
-    { planId: store.currentPlanId || 0, dayNumber: store.currentDay },
-    { enabled: !!store.currentPlanId }
-  );
+  const {
+    saved: existingContent,
+    content,
+    hasSavedLesson,
+    isStreaming,
+    isRemoteGenerating,
+    isIllustrating,
+    error: lessonError,
+    truncated,
+    generate,
+  } = useLesson(store.currentPlanId, store.currentDay);
+  const isLoading = (isStreaming || isRemoteGenerating) && !content;
   // 查询当前计划的评估结果（skillLevel）
   const { data: assessmentResult } = trpc.assessment.getByPlan.useQuery(
     { planId: store.currentPlanId || 0 },
@@ -167,33 +170,18 @@ export default function Study() {
     },
   });
 
-  // 学习天数前进时写回数据库，计划列表才能显示真实进度
+  // 当前天有课程后才推进进度。服务端可能把进度压低，所以每课只上报一次，避免反复请求
+  const planProgressDay = plans?.find((p) => p.id === store.currentPlanId)?.currentDay;
+  const reportedProgressRef = useRef("");
+  const { mutate: reportProgress } = updateProgress;
   useEffect(() => {
-    if (!store.currentPlanId || !plans) return;
-    const row = plans.find((p) => p.id === store.currentPlanId);
-    if (row && store.currentDay > row.currentDay) {
-      updateProgress.mutate({ planId: store.currentPlanId, currentDay: store.currentDay });
-    }
-  }, [store.currentPlanId, store.currentDay, plans]);
-
-  const saveContent = trpc.content.saveContent.useMutation({
-    onSuccess: () => {
-      const planId = store.currentPlanId || 0;
-      const dayNumber = store.currentDay;
-      utils.content.getContent.invalidate({ planId, dayNumber });
-
-      setIsIllustrating(true);
-      let polls = 0;
-      const pollTimer = setInterval(() => {
-        polls += 1;
-        utils.content.getContent.invalidate({ planId, dayNumber });
-        if (polls >= 12) {
-          clearInterval(pollTimer);
-          setIsIllustrating(false);
-        }
-      }, 15000);
-    },
-  });
+    if (!store.currentPlanId || !hasSavedLesson || planProgressDay === undefined) return;
+    if (store.currentDay <= planProgressDay) return;
+    const lesson = `${store.currentPlanId}:${store.currentDay}`;
+    if (reportedProgressRef.current === lesson) return;
+    reportedProgressRef.current = lesson;
+    reportProgress({ planId: store.currentPlanId, currentDay: store.currentDay });
+  }, [store.currentPlanId, store.currentDay, hasSavedLesson, planProgressDay, reportProgress]);
 
   // 优先使用数据库大纲（真相来源），store.outline 作为 loading 期间的 fallback
   const effectiveOutline = dbOutline.length > 0
@@ -229,7 +217,7 @@ export default function Study() {
 
   const todayContentState: TodayContentState = isStreaming
     ? "streaming"
-    : isLoading && !content
+    : isLoading
       ? "loading"
       : isIllustrating && content
         ? "illustrating"
@@ -237,32 +225,13 @@ export default function Study() {
           ? "ready"
           : "empty";
 
-  // 学习时长追踪：每60秒增加1分钟计数
-  useEffect(() => {
-    if (!store.currentPlanId || !todayItem) return;
-    timerRef.current = setInterval(() => {
-      studyMinutesRef.current += 1;
-    }, 60000);
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [store.currentPlanId, todayItem]);
-
-  // 组件卸载时提交学习时长
-  const recordStudy = trpc.mastery.recordStudy.useMutation();
-  useEffect(() => {
-    return () => {
-      const minutes = studyMinutesRef.current;
-      if (minutes > 0 && store.currentPlanId && todayItem) {
-        recordStudy.mutate({
-          planId: store.currentPlanId,
-          knowledgeName: todayItem.title,
-          minutes,
-          targetMinutes: todayItem.estimatedMinutes || 30,
-        });
-      }
-    };
-  }, []); // 空依赖：只在卸载时执行
+  useStudyTimer({
+    planId: store.currentPlanId,
+    dayNumber: store.currentDay,
+    knowledgeName: todayItem?.title,
+    targetMinutes: todayItem?.estimatedMinutes || 30,
+    enabled: hasSavedLesson,
+  });
 
   // 答题提交后刷新掌握度数据
   const handleQuizSubmitted = useCallback(() => {
@@ -291,36 +260,8 @@ export default function Study() {
 
   useEffect(() => { restorePlan(); }, [restorePlan]);
 
-  useEffect(() => {
-    if (existingContent?.markdownContent) {
-      const el = contentScrollRef.current;
-      const prevScroll = el?.scrollTop ?? 0;
-      const prevLen = prevContentLenRef.current;
-      const newMarkdown = existingContent.markdownContent;
-
-      setContent(newMarkdown);
-
-      if (el && prevLen > 0 && newMarkdown.length !== prevLen) {
-        requestAnimationFrame(() => {
-          if (contentScrollRef.current) {
-            contentScrollRef.current.scrollTop = prevScroll;
-          }
-        });
-      }
-      prevContentLenRef.current = newMarkdown.length;
-    } else {
-      setContent("");
-      prevContentLenRef.current = 0;
-    }
-  }, [existingContent, store.currentDay]);
-
   const handleGenerateContent = async () => {
     if (!todayItem || !store.currentPlanId) return;
-    setIsLoading(true);
-    setIsStreaming(true);
-    store.setContentLoading(true);
-    store.setStreaming(true);
-    setError("");
 
     const prevDayItem =
       store.currentDay > 1 ? effectiveOutline[store.currentDay - 2] : undefined;
@@ -350,30 +291,11 @@ export default function Study() {
       skillLevel: assessmentResult?.skillLevel || "l1",
     });
 
-    // 获取 skillLevel 和 learningType（未评估默认零基础 l1）
-    const skillLevel = assessmentResult?.skillLevel || "l1";
-    const learningType = planLearningType;
-
-    let fullText = "";
-    await aiService.streamContent(prompt, learningType, skillLevel, {
-      onToken: (token) => { fullText += token; setContent(fullText); },
-      onComplete: async (text) => {
-        setIsStreaming(false); setIsLoading(false);
-        store.setContentLoading(false); store.setStreaming(false);
-        try {
-          await saveContent.mutateAsync({
-            planId: store.currentPlanId!, outlineId: todayItem.dayNumber,
-            dayNumber: store.currentDay, markdownContent: text,
-          });
-        } catch (e) { console.error("保存失败:", e); }
-      },
-      onError: (err) => {
-        setIsStreaming(false); setIsLoading(false);
-        store.setContentLoading(false); store.setStreaming(false);
-        setError(`生成失败: ${err}`);
-      },
-    }, {
-      dayNumber: store.currentDay,
+    await generate({
+      prompt,
+      learningType: planLearningType,
+      // 未评估默认零基础
+      skillLevel: assessmentResult?.skillLevel || "l1",
       phaseOrder: todayItem.phaseOrder ?? undefined,
       totalDays: store.totalDays,
       phaseName: todayItem.phaseName ?? undefined,
@@ -392,6 +314,8 @@ export default function Study() {
   const handleAskQuestion = async () => {
     if (!question.trim() || isAiTyping || !store.currentPlanId || !canAskQA) return;
     const userQuestion = question.trim();
+    const target = { planId: store.currentPlanId, dayNumber: store.currentDay };
+    const run = Symbol();
     setQaMessages((prev) => [
       ...prev,
       { type: "user", text: userQuestion },
@@ -399,9 +323,8 @@ export default function Study() {
     ]);
     setQuestion("");
     setIsAiTyping(true);
-    setError("");
     qaChunkRef.current = "";
-    qaStreamingRef.current = true;
+    qaRunRef.current = run;
 
     const flushQaChunk = () => {
       if (qaFlushRef.current != null) {
@@ -421,57 +344,42 @@ export default function Study() {
       });
     };
 
-    await aiService.streamQA(
-      store.currentPlanId,
-      store.currentDay,
-      userQuestion,
-      {
-        onToken: (token) => {
-          qaChunkRef.current += token;
-          if (qaFlushRef.current == null) {
-            qaFlushRef.current = requestAnimationFrame(flushQaChunk);
-          }
-        },
-        onComplete: () => {
-          flushQaChunk();
-          qaStreamingRef.current = false;
-          setIsAiTyping(false);
-          utils.qa.getHistory.invalidate({
-            planId: store.currentPlanId!,
-            dayNumber: store.currentDay,
-          });
-          if (store.currentPlanId) {
-            utils.mastery.getScores.invalidate({ planId: store.currentPlanId });
-            utils.mastery.getStats.invalidate({ planId: store.currentPlanId });
-          }
-        },
-        onError: (err) => {
-          flushQaChunk();
-          qaStreamingRef.current = false;
-          setIsAiTyping(false);
-          setQaMessages((prev) => {
-            const next = [...prev];
-            const last = next[next.length - 1];
-            if (last?.type === "ai" && !last.text.trim()) {
-              next[next.length - 1] = { type: "ai", text: `抱歉，无法回答。${err}` };
-            } else if (last?.type === "ai") {
-              next[next.length - 1] = {
-                type: "ai",
-                text: `${last.text}\n\n（回答未完成：${err}）`,
-              };
-            } else {
-              next.push({ type: "ai", text: `抱歉，无法回答。${err}` });
-            }
-            return next;
-          });
-        },
-      },
-    );
+    const isCurrent = () => qaRunRef.current === run;
+    const endRun = () => {
+      flushQaChunk();
+      qaRunRef.current = null;
+      setIsAiTyping(false);
+    };
+
+    try {
+      await aiService.streamQA({ ...target, question: userQuestion }, (token) => {
+        if (!isCurrent()) return;
+        qaChunkRef.current += token;
+        if (qaFlushRef.current == null) {
+          qaFlushRef.current = requestAnimationFrame(flushQaChunk);
+        }
+      });
+      if (isCurrent()) endRun();
+      void utils.qa.getHistory.invalidate({ planId: target.planId });
+      void utils.mastery.getScores.invalidate({ planId: target.planId });
+      void utils.mastery.getStats.invalidate({ planId: target.planId });
+    } catch (error) {
+      if (!isCurrent()) return;
+      endRun();
+      const reason = error instanceof Error ? error.message : "未知错误";
+      setQaMessages((prev) => {
+        const last = prev[prev.length - 1];
+        const text = last?.text.trim()
+          ? `${last.text}\n\n（回答未完成：${reason}）`
+          : `抱歉，无法回答。${reason}`;
+        return [...prev.slice(0, -1), { type: "ai", text }];
+      });
+    }
   };
 
   // 当切换天或历史数据到达时，同步 qaMessages（按天隔离）
   useEffect(() => {
-    if (qaStreamingRef.current) return;
+    if (qaRunRef.current) return;
     if (qaHistory && qaHistory.length > 0) {
       // 按时间正序排列（数据库返回倒序）
       const sorted = [...qaHistory].reverse();
@@ -718,11 +626,11 @@ export default function Study() {
     if (day >= 1 && day <= store.totalDays) {
       tts.stop();
       store.setCurrentDay(day);
-      setContent("");
-      setError("");
       setShowOutline(false);
+      qaRunRef.current = null;
+      qaChunkRef.current = "";
+      setIsAiTyping(false);
       setQaMessages([]);
-      setIsIllustrating(false);
     }
   };
 
@@ -768,6 +676,7 @@ export default function Study() {
           <StudyDayOutline
             outline={effectiveOutline}
             currentDay={store.currentDay}
+            progressDay={planProgressDay ?? 1}
             totalDays={store.totalDays}
             onSelectDay={goToDay}
           />
@@ -800,6 +709,7 @@ export default function Study() {
         <StudyDayOutline
           outline={effectiveOutline}
           currentDay={store.currentDay}
+          progressDay={planProgressDay ?? 1}
           totalDays={store.totalDays}
           onSelectDay={goToDay}
           activeItemRef={activeDayRef}
@@ -819,13 +729,13 @@ export default function Study() {
           estimatedMinutes={todayItem?.estimatedMinutes}
           state={todayContentState}
           onGenerate={handleGenerateContent}
-          isGenerating={isLoading || isStreaming}
+          isGenerating={isStreaming || isRemoteGenerating}
           onOpenOutline={openOutline}
           actions={
             <>
-              {(error || tts.error) && (
+              {(lessonError || tts.error) && (
                 <span className="type-caption truncate max-w-[140px]" style={{ color: "var(--color-danger)" }}>
-                  {error || tts.error}
+                  {lessonError ? `生成失败: ${lessonError}` : tts.error}
                 </span>
               )}
               {content && !isStreaming && (
@@ -894,7 +804,7 @@ export default function Study() {
               </div>
             ) : (
               <div className="reading-article">
-                {isLoading && !content ? (
+                {isLoading ? (
                   <div className="flex flex-col items-center justify-center py-20 w-full">
                     <Loader2 size={28} className="text-token-brand animate-spin mb-3" />
                     <p className="type-body text-token-secondary">AI 正在生成学习内容...</p>
@@ -925,16 +835,21 @@ export default function Study() {
                       )}
                       {content && !isStreaming && (
                         <div className="reading-footer">
+                          {truncated && (
+                            <p className="type-caption text-token-secondary mb-2">
+                              本课达到长度上限，结尾可能不完整，可以重新生成
+                            </p>
+                          )}
                           <button
                             type="button"
+                            disabled={isRemoteGenerating}
                             onClick={() => {
                               clearReadingScroll();
-                              setContent("");
                               handleGenerateContent();
                             }}
-                            className="reading-footer__btn"
+                            className="reading-footer__btn disabled:opacity-50"
                           >
-                            重新生成内容
+                            {isRemoteGenerating ? "正在后台重新生成…" : "重新生成内容"}
                           </button>
                         </div>
                       )}

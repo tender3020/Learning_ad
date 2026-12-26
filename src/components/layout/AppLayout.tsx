@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import MobileMenuDrawer from "@/components/layout/MobileMenuDrawer";
 import SwipeCloseSheet from "@/components/layout/SwipeCloseSheet";
 import Progress from "@/pages/Progress";
+import { useIsDesk } from "@/lib/layout-mode";
 import { useVisualViewportCss } from "@/hooks/useVisualViewportCss";
 import {
   LayoutDashboard,
@@ -38,6 +39,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const navigate = useNavigate();
   const { logout } = useAuth();
   useVisualViewportCss();
+  const isDesk = useIsDesk();
   const isSettingsPage = location.pathname === "/settings";
 
   // 移动端全屏视图：none=路由页面, menu=左侧菜单, progress=右侧进度
@@ -58,73 +60,78 @@ export default function AppLayout({ children }: AppLayoutProps) {
     };
   }, [mobileView]);
 
+  // 只挂载当前布局：两套都挂载会让页面的请求、计时器和进度上报各执行两遍
+  if (isDesk) {
+    return (
+      <div className="h-dvh w-screen overflow-hidden" style={{ backgroundColor: "var(--bg-primary)" }}>
+        <div className="flex h-full w-full">
+          <aside className="w-[220px] lg:w-[240px] liquid-glass border-r border-token-surface z-20 flex flex-col flex-shrink-0">
+            <div className="flex items-center gap-2.5 px-4 py-4">
+              <img src="/logo.png" alt="弈智" className="w-7 h-7 rounded-lg flex-shrink-0" />
+              <span className="text-base font-semibold text-token-primary">弈智</span>
+              <span className="type-caption font-medium text-token-brand bg-token-brand-muted px-1.5 py-0.5 rounded-full">AI</span>
+            </div>
 
+            <nav className="flex-1 px-2.5 py-1 space-y-0.5">
+              {navItems.map((item) => {
+                const isActive = isNavActive(location.pathname, item.path);
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all duration-200 relative ${
+                      isActive
+                        ? "bg-token-brand-muted text-token-primary"
+                        : "text-token-secondary hover:text-token-primary hover-surface"
+                    }`}
+                  >
+                    {isActive && (
+                      <div
+                        className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full"
+                        style={{ backgroundColor: "var(--brand-primary)" }}
+                      />
+                    )}
+                    <Icon size={17} className="flex-shrink-0" />
+                    <span className="text-sm font-medium">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <div className="p-2.5 border-t border-token-surface">
+              <button
+                onClick={logout}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-token-secondary hover:text-token-primary hover-surface transition-all w-full text-sm"
+              >
+                <LogOut size={16} />
+                <span>退出</span>
+              </button>
+            </div>
+          </aside>
+
+          <main className="flex-1 overflow-hidden min-w-0">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={location.pathname}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2 }}
+                className="h-full overflow-y-auto"
+              >
+                {children}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-dvh w-screen overflow-hidden" style={{ backgroundColor: "var(--bg-primary)" }}>
-      <div className="hidden desk:flex h-full w-full">
-        <aside className="w-[220px] lg:w-[240px] liquid-glass border-r border-token-surface z-20 flex flex-col flex-shrink-0">
-          <div className="flex items-center gap-2.5 px-4 py-4">
-            <img src="/logo.png" alt="弈智" className="w-7 h-7 rounded-lg flex-shrink-0" />
-            <span className="text-base font-semibold text-token-primary">弈智</span>
-            <span className="type-caption font-medium text-token-brand bg-token-brand-muted px-1.5 py-0.5 rounded-full">AI</span>
-          </div>
-
-          <nav className="flex-1 px-2.5 py-1 space-y-0.5">
-            {navItems.map((item) => {
-              const isActive = isNavActive(location.pathname, item.path);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all duration-200 relative ${
-                    isActive
-                      ? "bg-token-brand-muted text-token-primary"
-                      : "text-token-secondary hover:text-token-primary hover-surface"
-                  }`}
-                >
-                  {isActive && (
-                    <div
-                      className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full"
-                      style={{ backgroundColor: "var(--brand-primary)" }}
-                    />
-                  )}
-                  <Icon size={17} className="flex-shrink-0" />
-                  <span className="text-sm font-medium">{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="p-2.5 border-t border-token-surface">
-            <button
-              onClick={logout}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-token-secondary hover:text-token-primary hover-surface transition-all w-full text-sm"
-            >
-              <LogOut size={16} />
-              <span>退出</span>
-            </button>
-          </div>
-        </aside>
-
-        <main className="flex-1 overflow-hidden min-w-0">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
-              className="h-full overflow-y-auto"
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
-        </main>
-      </div>
-
-      <div className="flex desk:hidden flex-col h-full w-full">
+      <div className="flex flex-col h-full w-full">
         <div
           className="app-mobile-topbar relative safe-area-pt backdrop-blur-xl border-b border-token-surface z-40 flex-shrink-0"
           style={{ backgroundColor: "color-mix(in srgb, var(--bg-primary) 80%, transparent)" }}

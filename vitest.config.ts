@@ -8,6 +8,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(templateRoot, "src"),
+      "@shared": path.resolve(templateRoot, "shared"),
+      "@db": path.resolve(templateRoot, "db"),
       "@contracts": path.resolve(templateRoot, "contracts"),
       "@assets": path.resolve(templateRoot, "attached_assets"),
     },
@@ -17,6 +19,7 @@ export default defineConfig({
     include: [
       "api/**/*.test.ts",
       "api/**/*.spec.ts",
+      "shared/**/*.test.ts",
       "src/**/*.test.ts",
       "src/**/*.test.tsx",
     ],

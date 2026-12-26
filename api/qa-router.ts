@@ -10,7 +10,7 @@ import {
   saveQARecord,
   QAContextError,
 } from "./services/qaService";
-import { recordQAMastery } from "./services/masteryService";
+import { applyMasteryDelta } from "./services/masteryService";
 
 function mapQAContextError(error: unknown): never {
   if (error instanceof QAContextError) {
@@ -63,12 +63,15 @@ export const qaRouter = createRouter({
           prepared.contextSnapshot,
         );
 
-        await recordQAMastery(
+        await applyMasteryDelta(
           db,
-          userId,
-          input.planId,
-          prepared.dayContext.dayTitle,
-          prepared.targetMinutes,
+          {
+            userId,
+            planId: input.planId,
+            knowledgeName: prepared.dayContext.dayTitle,
+            targetMinutes: prepared.targetMinutes,
+          },
+          { questionsAsked: 1 },
         );
 
         return {
@@ -159,7 +162,7 @@ export const qaRouter = createRouter({
         .select()
         .from(qaHistory)
         .where(and(...conditions))
-        .orderBy(desc(qaHistory.createdAt))
+        .orderBy(desc(qaHistory.createdAt), desc(qaHistory.id))
         .limit(input.limit);
 
       return history;
@@ -189,7 +192,7 @@ export const qaRouter = createRouter({
             eq(qaHistory.userId, userId),
           ),
         )
-        .orderBy(desc(qaHistory.createdAt))
+        .orderBy(desc(qaHistory.createdAt), desc(qaHistory.id))
         .limit(input.limit);
 
       return history;

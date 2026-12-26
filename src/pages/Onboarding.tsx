@@ -6,6 +6,7 @@ import { useLearningStore } from "@/stores/useLearningStore";
 import { aiService } from "@/services/aiService";
 import { TYPE_LABELS, type LearningType } from "@shared/typeEngine";
 import type { OutlineItem } from "@shared/outlineTypes";
+import { MAX_ACTIVE_PLANS } from "@shared/plans";
 import WireframeSphere from "@/components/3d/WireframeSphere";
 import MathText from "@/components/markdown/MathText";
 import {
@@ -95,7 +96,7 @@ export default function Onboarding() {
 
   const { data: existingPlans } = trpc.learning.getPlans.useQuery();
   const activePlanCount = existingPlans?.filter((p) => p.status === "active").length || 0;
-  const canCreate = activePlanCount < 7;
+  const canCreate = activePlanCount < MAX_ACTIVE_PLANS;
 
   const utils = trpc.useUtils();
   const createPlanMut = trpc.learning.createPlan.useMutation({
@@ -200,94 +201,55 @@ export default function Onboarding() {
         }
       }
       // 进入计划生成阶段，传入确定的 skillLevel（避免闭包延迟问题）
-      await generatePlan(finalSkillLevel);
+      await generateOutline(finalSkillLevel, "assessing");
     }
   };
 
-  // ============ Step 4: 根据评估结果创建计划 + 生成大纲 ============
-  const generatePlan = async (levelToUse: string = skillLevel) => {
+  // ============ Step 4: 根据评估结果生成大纲 ============
+  const generateOutline = async (levelToUse: string, failStep: "assessing" | "outline_preview") => {
     setStep("generating_plan");
-    store.setStreaming(true);
-    store.setGenerationProgress(10, "创建学习计划...");
+    store.setGenerationProgress(
+      40,
+      `根据「${LEVEL_NAMES[levelToUse] || "零基础"}」水平生成${TYPE_LABELS[detectedType]?.name || ""}大纲...`,
+    );
     setPlanError("");
-
     try {
-      console.log("[generatePlan] 开始创建计划，目标:", finalGoal, "类型:", detectedType, "等级:", levelToUse, "天数:", totalDays);
-
-      // 创建计划时传入 learningType
-      const planResult = await createPlanMut.mutateAsync({
-        goal: finalGoal, subject: finalGoal, totalDays,
-        learningType: detectedType,
-      });
-      const planId = planResult.planId;
-      console.log("[generatePlan] 计划创建成功，planId:", planId);
-
-      // 如果存在评估记录，更新其 planId（onboarding 时评估先于计划创建）
-      if (assessmentId) {
-        try {
-          await utils.client.assessment.updatePlanId.mutate({ assessmentId, planId });
-          console.log("[generatePlan] 评估记录 planId 更新成功");
-        } catch (e) {
-          console.error("[generatePlan] 更新评估 planId 失败（非阻塞）:", e);
-        }
-      }
-
-      store.setGenerationProgress(40, `根据「${LEVEL_NAMES[levelToUse] || "零基础"}」水平生成${TYPE_LABELS[detectedType]?.name || ""}大纲...`);
-
-      // 根据 learningType 和 skillLevel 生成对应的大纲
-      console.log("[generatePlan] 开始生成大纲...");
       const outline = await aiService.generateOutline(finalGoal, totalDays, detectedType, levelToUse);
-      console.log("[generatePlan] 大纲生成成功，条目数:", outline.length);
-
-      if (outline.length === 0) {
-        throw new Error("大纲生成结果为空，请重试");
-      }
-
+      if (outline.length === 0) throw new Error("大纲生成结果为空，请重试");
+      setPendingOutline(outline);
       store.setGenerationProgress(100, "大纲生成完成，请确认");
-      store.setStreaming(false);
-      setPendingPlanId(planId);
-      setPendingOutline(outline);
       setStep("outline_preview");
     } catch (error) {
-      console.error("[generatePlan] 创建计划失败:", error);
-      const errMsg = error instanceof Error ? error.message : "计划生成失败，请重试";
-      setPlanError(errMsg);
-      store.setStreaming(false);
-      setStep("assessing");
+      console.error("大纲生成失败:", error);
+      setPlanError(error instanceof Error ? error.message : "大纲生成失败，请重试");
+      setStep(failStep);
     }
   };
 
-  const regenerateOutlineOnly = async () => {
-    setStep("generating_plan");
-    store.setStreaming(true);
-    store.setGenerationProgress(50, "重新生成学习大纲...");
-    setPlanError("");
-    try {
-      const outline = await aiService.generateOutline(
-        finalGoal,
-        totalDays,
-        detectedType,
-        skillLevel,
-      );
-      if (outline.length === 0) throw new Error("大纲生成结果为空");
-      setPendingOutline(outline);
-      store.setGenerationProgress(100, "大纲已更新");
-      store.setStreaming(false);
-      setStep("outline_preview");
-    } catch (error) {
-      setPlanError(error instanceof Error ? error.message : "重新生成失败");
-      store.setStreaming(false);
-      setStep("outline_preview");
+  const createPlan = async () => {
+    const { planId } = await createPlanMut.mutateAsync({
+      goal: finalGoal, subject: finalGoal, totalDays,
+      learningType: detectedType,
+    });
+    setPendingPlanId(planId);
+    // 评估早于计划创建，这里补上关联并同步等级；失败不影响学习
+    if (assessmentId) {
+      await utils.client.assessment.updatePlanId
+        .mutate({ assessmentId, planId })
+        .catch((error) => console.error("评估关联计划失败:", error));
     }
+    return planId;
   };
 
+  // 确认大纲后才创建计划，中途失败或离开不会留下空计划
   const handleConfirmOutline = async () => {
-    if (!pendingPlanId || pendingOutline.length === 0) return;
+    if (pendingOutline.length === 0) return;
     setIsSavingOutline(true);
     setPlanError("");
     try {
+      const planId = pendingPlanId ?? (await createPlan());
       await saveOutlineMut.mutateAsync({
-        planId: pendingPlanId,
+        planId,
         outline: pendingOutline.map((item) => ({
           dayNumber: item.dayNumber,
           title: item.title,
@@ -301,7 +263,7 @@ export default function Onboarding() {
           learningObjective: item.learningObjective,
         })),
       });
-      store.setCurrentPlan(pendingPlanId, finalGoal, finalGoal, totalDays);
+      store.setCurrentPlan(planId, finalGoal, finalGoal, totalDays);
       store.setOutline(pendingOutline);
       store.setCurrentDay(1);
       setStep("complete");
@@ -326,7 +288,7 @@ export default function Onboarding() {
   // ============ 跳过评估 ============
   const handleSkipAssessment = async () => {
     setSkillLevel("l1"); // 未评估默认零基础
-    await generatePlan("l1");
+    await generateOutline("l1", "assessing");
   };
 
   const currentQ = quizQuestions[currentQIndex];
@@ -462,7 +424,7 @@ export default function Onboarding() {
                 <div className="mb-4 p-4 rounded-xl bg-[rgba(255,59,48,0.1)] border border-[rgba(255,59,48,0.2)]">
                   <p className="text-sm text-[var(--color-danger)] font-medium mb-1">计划生成遇到问题</p>
                   <p className="text-xs text-[var(--color-danger)] opacity-80 mb-3">{planError}</p>
-                  <button onClick={() => { setPlanError(""); generatePlan(skillLevel); }}
+                  <button onClick={() => { void generateOutline(skillLevel, "assessing"); }}
                     className="px-4 py-2 bg-[var(--color-danger)] hover:bg-[var(--color-danger)] text-white rounded-lg text-xs font-medium transition-colors">
                     重新生成
                   </button>
@@ -639,7 +601,7 @@ export default function Onboarding() {
             <div className="flex gap-3 pb-4">
               <button
                 type="button"
-                onClick={() => void regenerateOutlineOnly()}
+                onClick={() => void generateOutline(skillLevel, "outline_preview")}
                 disabled={isSavingOutline}
                 className="btn-ghost flex-1 px-4 py-3 rounded-xl text-sm disabled:opacity-50"
               >
@@ -696,7 +658,7 @@ export default function Onboarding() {
               className="text-xl md:text-2xl font-semibold text-token-primary mb-2 md:mb-3">计划数量已达上限</motion.h2>
             <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }}
               className="text-sm text-token-secondary mb-6">
-              你已有 <span className="text-[var(--color-warning)] font-medium">{activePlanCount}</span> 个进行中的学习计划，系统限制最多同时管理 7 个。
+              你已有 <span className="text-[var(--color-warning)] font-medium">{activePlanCount}</span> 个进行中的学习计划，系统限制最多同时管理 {MAX_ACTIVE_PLANS} 个。
               请先完成部分现有计划，或删除不需要的计划后再添加新的学习内容。
             </motion.p>
             <div className="flex flex-col sm:flex-row gap-3">
