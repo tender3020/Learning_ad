@@ -60,7 +60,7 @@ function resolvePhaseContext(
 ): { phaseOrder: number; phaseName: string; phaseGoal: string; phaseHints: string } {
   const dayNumber = ctx.dayNumber ?? Number(vars.dayNumber ?? 1);
   const totalDays = Number(vars.totalDays ?? 0);
-  let phaseOrder = ctx.phaseOrder ?? Number(vars.phaseOrder ?? 0);
+  const phaseOrder = ctx.phaseOrder ?? Number(vars.phaseOrder ?? 0);
 
   if (typeKey && totalDays > 0) {
     const phases = allocatePhases(typeKey as LearningType, totalDays);

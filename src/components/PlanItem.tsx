@@ -103,7 +103,6 @@ export default function PlanItem({
         if (selectMode) return;
         fireLongPress(e.clientX, e.clientY);
       }}
-      onSelectStart={(e) => e.preventDefault()}
       className={`plan-item-card w-full text-left liquid-glass rounded-xl p-3 md:p-4 transition-all select-none ${
         isCurrent
           ? "border border-[color-mix(in_srgb,var(--brand-primary)_35%,transparent)]"

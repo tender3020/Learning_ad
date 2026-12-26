@@ -1,5 +1,6 @@
 import { createTRPCReact, httpLink } from "@trpc/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { TRPCClientError } from "@trpc/client";
 import superjson from "superjson";
 import type { AppRouter } from "../../api/router";
 import type { ReactNode } from "react";
@@ -10,8 +11,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5,
-      retry: (failureCount, error: any) => {
-        if (error?.data?.httpStatus === 401) return false;
+      retry: (failureCount, error) => {
+        if (error instanceof TRPCClientError && error.data?.httpStatus === 401) return false;
         return failureCount < 2;
       },
     },

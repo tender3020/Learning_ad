@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { createPool } from "mysql2/promise";
+import { createPool, type RowDataPacket } from "mysql2/promise";
 
 async function main() {
   const connectionString = process.env.DATABASE_URL;
@@ -56,8 +56,8 @@ async function main() {
     console.log("✅ assessment_answers table created");
 
     // Verify
-    const [rows] = await pool.query("SHOW TABLES LIKE 'assessments%'");
-    console.log("Tables:", (rows as any[]).map((r: any) => Object.values(r)[0]).join(", "));
+    const [rows] = await pool.query<RowDataPacket[]>("SHOW TABLES LIKE 'assessments%'");
+    console.log("Tables:", rows.map((r) => Object.values(r)[0]).join(", "));
   } catch (error) {
     console.error("❌ Failed:", error);
     process.exit(1);

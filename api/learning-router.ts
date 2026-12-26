@@ -3,6 +3,7 @@ import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { learningPlans, learningOutline, learningContents, quizResults, masteryScores, qaHistory, studySessions, assessments, assessmentAnswers } from "@db/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
+import { LEARNING_TYPES } from "@shared/typeEngine";
 
 export const learningRouter = createRouter({
   // 创建学习计划
@@ -19,18 +20,7 @@ export const learningRouter = createRouter({
       const db = getDb();
       const userId = ctx.user.id;
 
-      // 类型映射
-      const typeMapping: Record<string, string> = {
-        abstract_logic: "abstract_logic",
-        operation_logic: "operation_logic",
-        language: "language",
-        network_assoc: "network_assoc",
-        model_apply: "model_apply",
-        perception: "perception",
-        practical: "practical",
-      };
-
-      const mappedType = typeMapping[input.learningType || ""] || "abstract_logic";
+      const learningType = LEARNING_TYPES.find((type) => type === input.learningType) ?? "abstract_logic";
 
       const result = await db.insert(learningPlans).values({
         userId,
@@ -39,7 +29,7 @@ export const learningRouter = createRouter({
         totalDays: input.totalDays,
         status: "active",
         currentDay: 1,
-        learningType: mappedType as any,
+        learningType,
       });
 
       const planId = Number(result[0].insertId);

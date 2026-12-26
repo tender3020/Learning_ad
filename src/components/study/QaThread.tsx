@@ -31,7 +31,6 @@ function QaThread({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const countRef = useRef(0);
-  const touchingRef = useRef(false);
 
   useEffect(() => {
     const el = scrollerRef.current;

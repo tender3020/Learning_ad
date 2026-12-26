@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import mermaid from "mermaid";
 
@@ -159,10 +159,14 @@ function MermaidLightbox({ svgHtml, onClose }: { svgHtml: string; onClose: () =>
   const baseRef = useRef({ w: 0, h: 0 });
   const viewRef = useRef<View>({ scale: 1, x: 0, y: 0 });
   const mouseRef = useRef<{ x: number; y: number; ox: number; oy: number; moved: boolean } | null>(null);
-  const apiRef = useRef({
-    place: (_view: View, _animate?: boolean) => {},
+  const apiRef = useRef<{
+    place: (view: View, animate?: boolean) => void;
+    close: () => void;
+    reset: (animate?: boolean) => void;
+  }>({
+    place: () => {},
     close: () => {},
-    reset: (_animate?: boolean) => {},
+    reset: () => {},
   });
 
   const place = (next: View, animate = false) => {
@@ -437,7 +441,10 @@ interface MermaidDiagramProps {
 function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
   const reactId = useId().replace(/:/g, "");
   const renderCountRef = useRef(0);
-  const boxRef = useRef<HTMLElement>(null);
+  const boxRef = useRef<HTMLElement | null>(null);
+  const attachBox = useCallback((el: HTMLElement | null) => {
+    boxRef.current = el;
+  }, []);
   const [svgHtml, setSvgHtml] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(true);
@@ -512,12 +519,12 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
   if (!chart.trim()) return null;
 
   if (deferRender) {
-    return <div ref={boxRef} className="mermaid-diagram mermaid-diagram-pending" aria-hidden />;
+    return <div ref={attachBox} className="mermaid-diagram mermaid-diagram-pending" aria-hidden />;
   }
 
   if (error) {
     return (
-      <div ref={boxRef} className="mermaid-diagram-error">
+      <div ref={attachBox} className="mermaid-diagram-error">
         <button
           type="button"
           className="mermaid-diagram-error-toggle"
@@ -532,7 +539,7 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
 
   if (!svgHtml) {
     return (
-      <div ref={boxRef} className="mermaid-diagram mermaid-diagram-pending">
+      <div ref={attachBox} className="mermaid-diagram mermaid-diagram-pending">
         <span className="mermaid-diagram__status">流程图加载中</span>
       </div>
     );
@@ -541,7 +548,7 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
   return (
     <>
       <button
-        ref={boxRef}
+        ref={attachBox}
         type="button"
         className="mermaid-diagram mermaid-diagram--interactive"
         aria-label="放大查看流程图"
