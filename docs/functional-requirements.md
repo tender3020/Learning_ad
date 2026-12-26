@@ -19,8 +19,7 @@ flowchart TB
     Onboarding[Onboarding]
     Dashboard[Dashboard]
     Study[Study]
-    Mastery[Mastery]
-    History[History]
+    Progress[Progress]
     Settings[Settings]
   end
 
@@ -69,10 +68,9 @@ flowchart TB
 |------|------|------|----------|
 | `/login` | [`Login.tsx`](../src/pages/Login.tsx) | 公开 | 手机号 + 验证码登录 |
 | `/onboarding` | [`Onboarding.tsx`](../src/pages/Onboarding.tsx) | 需登录 | 新建学习计划向导 |
-| `/` | [`Dashboard.tsx`](../src/pages/Dashboard.tsx) | 需登录 | 计划看板、切换/完成/删除 |
-| `/study` | [`Study.tsx`](../src/pages/Study.tsx) | 需登录 | 每日学习主战场 |
-| `/mastery` | [`Mastery.tsx`](../src/pages/Mastery.tsx) | 需登录 | 掌握度与统计 |
-| `/history` | [`History.tsx`](../src/pages/History.tsx) | 需登录 | 问答历史回顾 |
+| `/plans` | [`Dashboard.tsx`](../src/pages/Dashboard.tsx) | 需登录 | 计划看板、切换/完成/删除 |
+| `/today` | [`Study.tsx`](../src/pages/Study.tsx) | 需登录 | 每日学习主战场 |
+| `/progress` | [`Progress.tsx`](../src/pages/Progress.tsx) | 需登录 | 掌握度统计与问答历史（`/mastery`、`/history` 跳转到这里） |
 | `/settings` | [`Settings.tsx`](../src/pages/Settings.tsx) | 需登录 | 个人设置、主题、通知 |
 | `*` | [`NotFound.tsx`](../src/pages/NotFound.tsx) | 公开 | 404 |
 
@@ -285,7 +283,7 @@ Study.handleAskQuestion
 |------|------|
 | 前端 | [`Study.tsx`](../src/pages/Study.tsx)、[`aiService.streamQA`](../src/services/aiService.ts) |
 | 后端 | [`api/services/qaService.ts`](../api/services/qaService.ts)、[`api/qa-router.ts`](../api/qa-router.ts) |
-| 历史页 | [`History.tsx`](../src/pages/History.tsx) → `qa.getHistory` |
+| 历史页 | [`Progress.tsx`](../src/pages/Progress.tsx) → `qa.getHistory` |
 
 ---
 
@@ -338,7 +336,7 @@ MasteryScore = min(100, round(
 | 学习时长 | `mastery.recordStudy` | Study 页卸载时 |
 | 问答次数 | `recordQAMastery` | QA 流结束 |
 | 答题 | `mastery.submitQuiz` | Quiz 提交 |
-| 展示 | `mastery.getScores`, `getStats` | Mastery 页 |
+| 展示 | `mastery.getScores`, `getStats` | Progress 页 |
 
 Quiz 多次作答权重：第 1 次 1.0，第 2 次 0.7，第 3 次 0.5，之后 0.3。
 
@@ -386,8 +384,8 @@ erDiagram
 | `ai` | detectLearningType, generateOutline, generateAssessmentQuestions, ask | Onboarding |
 | `learning` | createPlan, getPlans, getPlan, saveOutline, getOutline, completePlan, deletePlan, **updateProgress** | 除 updateProgress 外均用 |
 | `content` | getContent, saveContent, getContentStatuses, updateStatus | Study |
-| `qa` | askAndAnswer, ask, saveAnswer, getHistory, getRecentQuestions | Study, History |
-| `mastery` | recordStudy, recordQA, submitQuiz, getScores, getStats | Study, Mastery |
+| `qa` | askAndAnswer, ask, saveAnswer, getHistory, getRecentQuestions | Study, Progress |
+| `mastery` | recordStudy, recordQA, submitQuiz, getScores, getStats | Study, Progress |
 | `assessment` | create, getQuestions, submitAnswer, complete, getResult, getByPlan, updatePlanId | Onboarding, Study |
 | `generation` | createTask, updateTask, getTask, getLatestTask, getTaskHistory | **未使用** |
 
@@ -410,7 +408,7 @@ flowchart TB
   D --> E[AI 判类型 + 评估 + 生成大纲]
   E --> F[/ Dashboard]
   C -->|是| F
-  F --> G[选择计划 → /study]
+  F --> G[选择计划 → /today]
   G --> H{当日有内容?}
   H -->|否| I[SSE 流式生成内容]
   I --> J[saveContent]
@@ -419,8 +417,8 @@ flowchart TB
   K --> L
   L --> M[答题 / 问答 / TTS]
   M --> N[recordStudy + mastery 更新]
-  N --> O[/mastery 查看掌握度]
-  L --> P[/history 回顾问答]
+  N --> O[/progress 查看掌握度]
+  L --> P[/progress?tab=records 回顾问答]
 ```
 
 ---

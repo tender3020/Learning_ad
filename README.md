@@ -25,7 +25,7 @@
 | **AI 问答辅导** | 按天隔离上下文，SSE 流式回答，结合当日全文 |
 | **掌握度分析** | 四维加权算法实时计算知识点掌握程度 |
 | **多计划管理** | 最多 7 个并行学习计划，支持切换 / 暂停 / 完成 |
-| **学习历史** | 问答与答题记录回顾（History 页） |
+| **学习历史** | 问答与答题记录回顾（`/progress?tab=records`） |
 | **用户数据隔离** | localStorage 按用户 ID 隔离，切换账户不串数据 |
 | **浏览器通知** | Settings 中可选开启学习提醒（需用户授权） |
 
@@ -216,9 +216,15 @@ Markdown 全文
 npm install
 cp .env.example .env   # Windows: copy .env.example .env
 # 编辑 .env，至少填写 DATABASE_URL、DEEPSEEK_API_KEY、JWT_SECRET
-npm run db:push        # 开发推荐；或 db:generate + db:migrate
+npm run db:migrate     # 仅限全新的空库；已有数据的库见下方「数据库变更」
 npm run dev            # http://localhost:3000
 ```
+
+### 数据库变更
+
+- **全新空库**：`npm run db:migrate`，按 `db/migrations/` 依次建表。
+- **已有数据的库**（之前用 `db:push` 建的）：不要跑 `db:migrate`，基线迁移会因为表已存在而失败；继续用 `npm run db:push`，执行前先备份并核对它打印的变更。
+- **改了 `db/schema.ts`**：运行 `npm run db:generate`，把生成的 SQL 和 `meta/` 一起提交。
 
 > **注意**：开发必须运行 `npm run dev`，访问 **http://localhost:3000**（非 5173）。Vite 与 Hono API 在同一进程。
 
@@ -240,7 +246,6 @@ npm run dev            # http://localhost:3000
 | `DASHSCOPE_IMAGE_SIZE` | 否 | 默认 `2K` |
 | `DASHSCOPE_VISION_MODEL` | 否 | 配图校验，默认 `qwen-vl-plus` |
 | `IMAGE_VALIDATION_ENABLED` | 否 | 默认 `true`，设 `false` 可降 API 成本 |
-| `MERMAID_RENDER_TIMEOUT_MS` | 否 | Mermaid 渲染超时，默认 30000 |
 
 完整示例见 [`.env.example`](.env.example)。
 
@@ -276,7 +281,7 @@ npm run cap:open                           # Android Studio 打包 APK
 npm run check          # TypeScript
 npm run lint           # ESLint
 npm run format         # Prettier
-npm run test           # Vitest（api/**/*.test.ts）
+npm run test           # Vitest
 ```
 
 ## 页面路由
@@ -285,10 +290,9 @@ npm run test           # Vitest（api/**/*.test.ts）
 |------|------|------|
 | `/login` | Login | 手机号登录 |
 | `/onboarding` | Onboarding | 新建计划（类型判定 + 评估 + 大纲） |
-| `/` | Dashboard | 计划看板与进度 |
-| `/study` | Study | 每日学习、问答、配图、TTS |
-| `/mastery` | Mastery | 掌握度分析 |
-| `/history` | History | 问答与答题历史 |
+| `/today` | Study | 每日学习、问答、配图、TTS（`/`、`/study` 会跳转到这里） |
+| `/plans` | Dashboard | 计划看板与进度 |
+| `/progress` | Progress | 掌握度分析与问答记录（`/mastery`、`/history` 会跳转到这里） |
 | `/settings` | Settings | 用户设置与通知 |
 
 ## 核心流程
@@ -321,7 +325,7 @@ Study 页点击生成
   → 写入 study_sessions / quiz_results / qa_history
   → computeMasteryScore 重算
   → 更新 mastery_scores
-  → Dashboard / Mastery 展示
+  → Dashboard / Progress 展示
 ```
 
 ## 项目结构
@@ -341,7 +345,6 @@ Study 页点击生成
 │       ├── deepseek.ts         # DeepSeek HTTP 客户端
 │       ├── wanxiang-image.ts   # 万相文生图
 │       ├── mermaid-sanitize.ts # Mermaid 语法修复与校验
-│       ├── mermaid-render.ts   # 遗留 PNG 渲染（配图流程不再使用）
 │       ├── volcengine-tts.ts   # TTS
 │       └── env.ts              # 环境变量
 ├── shared/
@@ -412,7 +415,7 @@ Study 页点击生成
 ## 开发规范
 
 - 遵循 ESLint / Prettier 配置
-- 提交前运行 `npm run check`
+- 提交前运行 `npm run check` 与 `npm run lint`；PR 会在 GitHub Actions 里跑类型检查、lint、迁移、测试和构建
 - TypeScript 严格模式，避免 `any`
 
 ## 贡献指南
