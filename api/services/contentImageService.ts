@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import fs from "fs/promises";
 import path from "path";
 import {
@@ -27,6 +28,7 @@ import {
 } from "../lib/image-validation";
 import { applyIllustrationQuotas } from "@shared/typeEngine";
 import { stripIllustrationMarkers } from "@shared/illustrationMarkers";
+import { CONTENT_DIAGRAMS_DIR, CONTENT_IMAGES_DIR } from "../lib/uploads";
 
 export type SceneBrief = {
   anchorText: string;
@@ -52,27 +54,15 @@ export type IllustrationPlan = {
   sectionTitle?: string;
 };
 
-const DATA_ROOT = path.resolve(import.meta.dirname, "../../data");
-const UPLOADS_ROOT = path.join(DATA_ROOT, "uploads");
 const RATIO_TOLERANCE = 0.08;
 const SECTION_BODY_LIMIT = 1500;
 
 function contentImagesDir(planId: number, dayNumber: number): string {
-  return path.join(
-    UPLOADS_ROOT,
-    "content-images",
-    String(planId),
-    String(dayNumber),
-  );
+  return path.join(CONTENT_IMAGES_DIR, String(planId), String(dayNumber));
 }
 
 function contentDiagramsDir(planId: number, dayNumber: number): string {
-  return path.join(
-    UPLOADS_ROOT,
-    "content-diagrams",
-    String(planId),
-    String(dayNumber),
-  );
+  return path.join(CONTENT_DIAGRAMS_DIR, String(planId), String(dayNumber));
 }
 
 function readPngDimensions(buffer: Buffer): { width: number; height: number } | null {
@@ -91,17 +81,20 @@ function matchesTargetRatio(width: number, height: number): boolean {
   return Math.abs(ratio - WANXIANG_IMAGE_RATIO) <= RATIO_TOLERANCE;
 }
 
-async function clearPngFiles(dir: string): Promise<void> {
-  try {
-    const files = await fs.readdir(dir);
-    await Promise.all(
-      files
-        .filter((f) => /\.png$/i.test(f))
-        .map((f) => fs.unlink(path.join(dir, f))),
-    );
-  } catch {
-    // 目录不存在时忽略
-  }
+/** 某天现有的全部 PNG，返回绝对路径 */
+export async function listIllustrationFiles(planId: number, dayNumber: number): Promise<string[]> {
+  const dirs = [contentImagesDir(planId, dayNumber), contentDiagramsDir(planId, dayNumber)];
+  const lists = await Promise.all(
+    dirs.map(async (dir) => {
+      const names = await fs.readdir(dir).catch(() => [] as string[]);
+      return names.filter((name) => /\.png$/i.test(name)).map((name) => path.join(dir, name));
+    }),
+  );
+  return lists.flat();
+}
+
+export async function deleteIllustrationFiles(files: string[]): Promise<void> {
+  await Promise.all(files.map((file) => fs.rm(file, { force: true })));
 }
 
 function parseJsonArray<T>(text: string): T[] {
@@ -588,7 +581,7 @@ export function insertImagesIntoMarkdown(
 }
 
 async function downloadImage(url: string, filePath: string): Promise<void> {
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
   if (!response.ok) {
     throw new Error(`下载图片失败: ${response.status}`);
   }
@@ -624,7 +617,7 @@ export async function generateContentIllustrations(params: {
   dayTitle: string;
   learningType: LearningType;
   markdownContent: string;
-}): Promise<{ imageCount: number; markdownContent: string }> {
+}): Promise<{ imageCount: number; markdownContent: string; files: string[] }> {
   const plans = await extractIllustrationPlans(
     params.markdownContent,
     params.learningType,
@@ -635,6 +628,7 @@ export async function generateContentIllustrations(params: {
     return {
       imageCount: 0,
       markdownContent: stripIllustrationMarkers(params.markdownContent),
+      files: [],
     };
   }
 
@@ -650,8 +644,6 @@ export async function generateContentIllustrations(params: {
     params.dayNumber,
   );
 
-  await clearPngFiles(contentImagesDir(params.planId, params.dayNumber));
-  await clearPngFiles(contentDiagramsDir(params.planId, params.dayNumber));
   await fs.mkdir(contentImagesDir(params.planId, params.dayNumber), {
     recursive: true,
   });
@@ -693,6 +685,9 @@ export async function generateContentIllustrations(params: {
     sectionTitle?: string;
   }> = [];
 
+  const files: string[] = [];
+  // Nginx 对图片设了 30 天不可变缓存，每次生成都要用新文件名，否则重新生成后仍显示旧图
+  const runId = randomUUID().slice(0, 8);
   let imageIndex = 0;
 
   for (const plan of wanxiangPlans) {
@@ -704,11 +699,12 @@ export async function generateContentIllustrations(params: {
         : plan.anchorText;
 
     try {
-      const filename = `${imageIndex}.png`;
+      const filename = `${runId}-${imageIndex}.png`;
       const filePath = path.join(
         contentImagesDir(params.planId, params.dayNumber),
         filename,
       );
+      files.push(filePath);
       await generateWanxiangWithValidation({
         prompt: plan.prompt,
         filePath,
@@ -737,13 +733,5 @@ export async function generateContentIllustrations(params: {
 
   markdown = stripIllustrationMarkers(markdown);
 
-  if (illustrationCount === 0) {
-    return { imageCount: 0, markdownContent: markdown };
-  }
-
-  return { imageCount: illustrationCount, markdownContent: markdown };
-}
-
-export function getUploadsRoot(): string {
-  return UPLOADS_ROOT;
+  return { imageCount: illustrationCount, markdownContent: markdown, files };
 }

@@ -12,13 +12,14 @@ import { streamContent, streamQAWithContext } from "./services/aiService";
 import {
   prepareQARequest,
   saveQARecord,
-  pipeQAStreamWithSave,
   QAContextError,
 } from "./services/qaService";
 import { getDb } from "./queries/connection";
 import { synthesizeSentence } from "./lib/volcengine-tts";
-import { recordQAMastery } from "./services/masteryService";
+import { applyMasteryDelta } from "./services/masteryService";
 import { DATA_ROOT, ensureUploadDirs } from "./lib/uploads";
+import { relaySse } from "./lib/sse-relay";
+import { claimLessonGeneration, getOutlineId, ownsPlan, saveLesson } from "./services/contentService";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -63,7 +64,15 @@ const streamInputSchema = z.object({
   totalDays: z.number().int().min(1).optional(),
   phaseName: z.string().optional(),
   phaseGoal: z.string().optional(),
+  /** 传入后由服务端在生成结束时保存课程；旧版客户端不传，仍由客户端保存 */
+  planId: z.number().int().positive().optional(),
 });
+
+const SSE_HEADERS = {
+  "Content-Type": "text/event-stream",
+  "Cache-Control": "no-cache",
+  Connection: "keep-alive",
+};
 
 app.post("/api/ai/stream", async (c) => {
   const user = await getUserFromRequest(c.req.raw);
@@ -78,14 +87,25 @@ app.post("/api/ai/stream", async (c) => {
     return c.json({ error: "请求参数无效" }, 400);
   }
 
+  const { planId, dayNumber } = body;
+  const db = getDb();
+  if (planId && !(await ownsPlan(db, user.id, planId))) {
+    return c.json({ error: "学习计划不存在" }, 404);
+  }
+  const release = planId ? claimLessonGeneration(user.id, planId, dayNumber) : null;
+  if (planId && !release) {
+    return c.json({ error: "这一课正在后台生成，请稍候" }, 409);
+  }
+
+  let relaying = false;
   try {
     const upstream = await streamContent(body.prompt, body.learningType, body.skillLevel, {
-      dayNumber: body.dayNumber,
+      dayNumber,
       phaseOrder: body.phaseOrder,
       totalDays: body.totalDays,
       phaseName: body.phaseName,
       phaseGoal: body.phaseGoal,
-      signal: c.req.raw.signal,
+      signal: planId ? undefined : c.req.raw.signal,
     });
 
     if (!upstream.ok) {
@@ -100,16 +120,31 @@ app.post("/api/ai/stream", async (c) => {
       return c.json({ error: "无法读取 AI 响应流" }, 502);
     }
 
-    return new Response(upstream.body, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
+    if (!planId) return new Response(upstream.body, { headers: SSE_HEADERS });
+
+    const stream = relaySse(upstream, {
+      onComplete: async ({ text, finishReason }) => {
+        if (!text.trim()) throw new Error("AI 没有返回内容，请重试");
+        // 生成期间计划可能已被删除
+        if (!(await ownsPlan(db, user.id, planId))) throw new Error("学习计划不存在");
+        await saveLesson(db, {
+          userId: user.id,
+          planId,
+          outlineId: (await getOutlineId(db, planId, dayNumber)) ?? dayNumber,
+          dayNumber,
+          markdownContent: text,
+        });
+        return { truncated: finishReason === "length" };
       },
+      onSettled: () => release?.(),
     });
+    relaying = true;
+    return new Response(stream, { headers: SSE_HEADERS });
   } catch (error) {
     const message = error instanceof Error ? error.message : "未知错误";
     return c.json({ error: message }, 500);
+  } finally {
+    if (!relaying) release?.();
   }
 });
 
@@ -146,7 +181,6 @@ app.post("/api/ai/qa/stream", async (c) => {
       body.question,
       prepared.dayContext,
       prepared.history,
-      c.req.raw.signal,
     );
 
     if (!upstream.ok) {
@@ -161,37 +195,33 @@ app.post("/api/ai/qa/stream", async (c) => {
       );
     }
 
-    const outputStream = await pipeQAStreamWithSave(
-      upstream,
-      async (fullAnswer) => {
+    const stream = relaySse(upstream, {
+      onComplete: async ({ text }) => {
+        if (!text.trim()) throw new Error("AI 没有返回内容，请重试");
         const qaId = await saveQARecord(
           db,
           user.id,
           body.planId,
           body.dayNumber,
           body.question,
-          fullAnswer,
+          text,
           prepared.contextSnapshot,
         );
-        await recordQAMastery(
+        await applyMasteryDelta(
           db,
-          user.id,
-          body.planId,
-          prepared.dayContext.dayTitle,
-          prepared.targetMinutes,
+          {
+            userId: user.id,
+            planId: body.planId,
+            knowledgeName: prepared.dayContext.dayTitle,
+            targetMinutes: prepared.targetMinutes,
+          },
+          { questionsAsked: 1 },
         );
-        return qaId;
-      },
-      c.req.raw.signal,
-    );
-
-    return new Response(outputStream, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
+        return { qaId };
       },
     });
+
+    return new Response(stream, { headers: SSE_HEADERS });
   } catch (error) {
     if (error instanceof QAContextError) {
       return c.json({ error: error.message }, error.status as 404 | 412);

@@ -1,5 +1,9 @@
 import { env } from "./env";
 
+const DEFAULT_TIMEOUT_MS = 120_000;
+/** 流式请求的上限，与 Nginx 的 proxy_read_timeout 一致 */
+export const STREAM_TIMEOUT_MS = 300_000;
+
 type ChatCompletionBody = Record<string, unknown> & {
   model?: string;
   messages: Array<{ role: string; content: string }>;
@@ -28,6 +32,6 @@ export async function chatCompletion(
       thinking: { type: "disabled" },
       ...rest,
     }),
-    signal: init?.signal,
+    signal: init?.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
   });
 }
