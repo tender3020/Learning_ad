@@ -1,6 +1,7 @@
 import { masteryScores, quizResults } from "@db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import type { getDb } from "../queries/connection";
+import { getConsecutiveStudyDays } from "./studyStreak";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -81,16 +82,26 @@ export function computeMasteryScore(params: {
   return Math.min(100, Math.round(rawScore));
 }
 
-/** 记录一次问答互动并重新计算掌握度 */
-export async function recordQAMastery(
-  db: Db,
-  userId: number,
-  planId: number,
-  knowledgeName: string,
-  targetMinutes = 30,
-): Promise<{ masteryScore: number }> {
+type MasteryTarget = {
+  userId: number;
+  planId: number;
+  knowledgeName: string;
+  targetMinutes?: number;
+};
+
+type MasteryDelta = {
+  studyMinutes?: number;
+  questionsAsked?: number;
+  correctAnswers?: number;
+};
+
+/** 累加学习数据并重新计算掌握度，记录不存在时自动创建 */
+export async function applyMasteryDelta(db: Db, target: MasteryTarget, delta: MasteryDelta) {
+  const { userId, planId, knowledgeName, targetMinutes = 30 } = target;
+  const { studyMinutes = 0, questionsAsked = 0, correctAnswers = 0 } = delta;
+
   const existing = await db
-    .select()
+    .select({ id: masteryScores.id })
     .from(masteryScores)
     .where(
       and(
@@ -101,49 +112,38 @@ export async function recordQAMastery(
     )
     .limit(1);
 
-  if (existing.length === 0) {
-    const masteryScore = computeMasteryScore({
-      studyMinutes: 0,
-      targetMinutes,
-      questionsAsked: 1,
-      correctAnswers: 0,
-      quizScore: 0,
-      consecutiveDays: 1,
-    });
-
-    await db.insert(masteryScores).values({
-      userId,
-      planId,
-      knowledgeName,
-      masteryScore,
-      questionsAsked: 1,
-      correctAnswers: 0,
-    });
-
-    return { masteryScore };
+  let id = existing[0]?.id;
+  if (id) {
+    await db
+      .update(masteryScores)
+      .set({
+        studyMinutes: sql`${masteryScores.studyMinutes} + ${studyMinutes}`,
+        questionsAsked: sql`${masteryScores.questionsAsked} + ${questionsAsked}`,
+        correctAnswers: sql`${masteryScores.correctAnswers} + ${correctAnswers}`,
+      })
+      .where(eq(masteryScores.id, id));
+  } else {
+    const result = await db
+      .insert(masteryScores)
+      .values({ userId, planId, knowledgeName, studyMinutes, questionsAsked, correctAnswers });
+    id = Number(result[0].insertId);
   }
 
-  const record = existing[0];
-  const newQuestionsAsked = record.questionsAsked + 1;
-  const quizScore = await computeQuizScore(db, userId, planId, knowledgeName);
+  const [[record], quizScore, consecutiveDays] = await Promise.all([
+    db.select().from(masteryScores).where(eq(masteryScores.id, id)).limit(1),
+    computeQuizScore(db, userId, planId, knowledgeName),
+    getConsecutiveStudyDays(db, userId, planId),
+  ]);
 
   const masteryScore = computeMasteryScore({
     studyMinutes: record.studyMinutes,
     targetMinutes,
-    questionsAsked: newQuestionsAsked,
+    questionsAsked: record.questionsAsked,
     correctAnswers: record.correctAnswers,
     quizScore,
-    consecutiveDays: 1,
+    consecutiveDays,
   });
+  await db.update(masteryScores).set({ masteryScore }).where(eq(masteryScores.id, id));
 
-  await db
-    .update(masteryScores)
-    .set({
-      questionsAsked: newQuestionsAsked,
-      masteryScore,
-      updatedAt: new Date(),
-    })
-    .where(eq(masteryScores.id, record.id));
-
-  return { masteryScore };
+  return { masteryScore, studyMinutes: record.studyMinutes };
 }
