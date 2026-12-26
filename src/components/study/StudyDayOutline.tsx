@@ -10,7 +10,10 @@ export type OutlineDayItem = {
 
 type StudyDayOutlineProps = {
   outline: OutlineDayItem[];
+  /** 正在查看的天 */
   currentDay: number;
+  /** 实际学到的天，决定完成和锁定图标 */
+  progressDay: number;
   totalDays: number;
   onSelectDay: (day: number) => void;
   activeItemRef?: RefObject<HTMLButtonElement | null>;
@@ -52,19 +55,21 @@ export function StudyDayOutlineNav({
 function DayRow({
   item,
   currentDay,
+  progressDay,
   onSelectDay,
   activeItemRef,
   compact,
 }: {
   item: OutlineDayItem;
   currentDay: number;
+  progressDay: number;
   onSelectDay: (day: number) => void;
   activeItemRef?: RefObject<HTMLButtonElement | null>;
   compact?: boolean;
 }) {
   const py = compact ? "py-2.5" : "py-2.5";
   const isActive = item.dayNumber === currentDay;
-  const isCompleted = item.dayNumber < currentDay;
+  const isCompleted = item.dayNumber < progressDay;
   const phaseOrder = Math.min(Math.max(item.phaseOrder || 1, 1), 6);
 
   return (
@@ -111,6 +116,7 @@ function DayRow({
 export default function StudyDayOutline({
   outline,
   currentDay,
+  progressDay,
   onSelectDay,
   activeItemRef,
   compact = false,
@@ -150,6 +156,7 @@ export default function StudyDayOutline({
             key={item.dayNumber}
             item={item}
             currentDay={currentDay}
+            progressDay={progressDay}
             onSelectDay={onSelectDay}
             activeItemRef={activeItemRef}
             compact={compact}
@@ -188,6 +195,7 @@ export default function StudyDayOutline({
                     key={item.dayNumber}
                     item={item}
                     currentDay={currentDay}
+                    progressDay={progressDay}
                     onSelectDay={onSelectDay}
                     activeItemRef={activeItemRef}
                     compact={compact}

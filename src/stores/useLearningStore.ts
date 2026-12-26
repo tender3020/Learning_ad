@@ -25,8 +25,6 @@ interface PersistedState {
 
 interface LearningState extends PersistedState {
   currentContent: string;
-  isContentLoading: boolean;
-  isStreaming: boolean;
   generationProgress: number;
   generationStage: string;
   masteryData: Array<{ knowledgeName: string; masteryScore: number }>;
@@ -36,8 +34,6 @@ interface LearningState extends PersistedState {
   setCurrentDay: (day: number) => void;
   setOutline: (outline: OutlineItem[]) => void;
   setCurrentContent: (content: string) => void;
-  setContentLoading: (loading: boolean) => void;
-  setStreaming: (streaming: boolean) => void;
   setGenerationProgress: (progress: number, stage: string) => void;
   setMasteryData: (data: LearningState["masteryData"]) => void;
   restoreFromDB: (plan: { id: number; goal: string; subject: string | null; totalDays: number; currentDay: number }, userId: number) => void;
@@ -104,7 +100,7 @@ function clearAllPersisted() {
 // 初始状态（没有用户时的默认值）
 const emptyState: Omit<LearningState, keyof {
   setCurrentPlan: unknown; setCurrentDay: unknown; setOutline: unknown;
-  setCurrentContent: unknown; setContentLoading: unknown; setStreaming: unknown;
+  setCurrentContent: unknown;
   setGenerationProgress: unknown; setMasteryData: unknown;
   restoreFromDB: unknown; switchUser: unknown; reset: unknown;
 }> = {
@@ -115,8 +111,6 @@ const emptyState: Omit<LearningState, keyof {
   subject: "",
   outline: [],
   currentContent: "",
-  isContentLoading: false,
-  isStreaming: false,
   generationProgress: 0,
   generationStage: "",
   masteryData: [],
@@ -166,10 +160,6 @@ export const useLearningStore = create<LearningState>((set, get) => ({
   },
 
   setCurrentContent: (content) => set({ currentContent: content }),
-
-  setContentLoading: (loading) => set({ isContentLoading: loading }),
-
-  setStreaming: (streaming) => set({ isStreaming: streaming }),
 
   setGenerationProgress: (progress, stage) =>
     set({ generationProgress: progress, generationStage: stage }),
@@ -224,8 +214,6 @@ export const useLearningStore = create<LearningState>((set, get) => ({
       subject: persisted.subject,
       outline: persisted.outline,
       currentContent: "",
-      isContentLoading: false,
-      isStreaming: false,
       generationProgress: 0,
       generationStage: "",
       masteryData: [],

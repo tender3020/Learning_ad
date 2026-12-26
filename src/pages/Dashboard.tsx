@@ -21,6 +21,7 @@ import {
   Check,
   Pin,
 } from "lucide-react";
+import { MAX_ACTIVE_PLANS } from "@shared/plans";
 
 function pinKey(userId: number) {
   return `yizhi-pinned-plans-${userId}`;
@@ -189,8 +190,10 @@ export default function Dashboard({ embedded, onPlanActivated }: DashboardProps 
   const activePlans = sortByPin(plans?.filter((p) => p.status === "active") || [], pinnedIds);
   const completedPlans = sortByPin(plans?.filter((p) => p.status === "completed") || [], pinnedIds);
   const activeCount = activePlans.length;
-  const canCreateNew = activeCount < 7;
-  const progress = store.totalDays > 0 ? Math.round((store.currentDay / store.totalDays) * 100) : 0;
+  const canCreateNew = activeCount < MAX_ACTIVE_PLANS;
+  // store.currentDay 是正在查看的天，进度以数据库为准
+  const progressDay = plans?.find((p) => p.id === store.currentPlanId)?.currentDay ?? 1;
+  const progress = store.totalDays > 0 ? Math.round((progressDay / store.totalDays) * 100) : 0;
   const menuPlan = plans?.find((p) => p.id === menu?.planId) || null;
 
   const closePlanMenu = () => {
@@ -314,7 +317,7 @@ export default function Dashboard({ embedded, onPlanActivated }: DashboardProps 
             <div className="min-w-0 flex-1">
               <h1 className="text-lg md:text-3xl font-semibold text-token-primary mb-0.5">学习计划</h1>
               <p className="text-xs md:text-sm text-token-secondary">
-                {activeCount} 个进行中 · 最多 7 个并行计划
+                {activeCount} 个进行中 · 最多 {MAX_ACTIVE_PLANS} 个并行计划
               </p>
             </div>
             {canCreateNew && (
@@ -340,7 +343,7 @@ export default function Dashboard({ embedded, onPlanActivated }: DashboardProps 
               <div className="min-w-0 flex-1">
                 <h2 className="text-sm md:text-lg font-semibold text-token-primary truncate">{store.goal || "学习计划"}</h2>
                 <p className="type-caption text-token-secondary mt-1">
-                  第 {store.currentDay}/{store.totalDays} 天 · {progress}%
+                  第 {progressDay}/{store.totalDays} 天 · {progress}%
                 </p>
               </div>
               <button
@@ -400,7 +403,7 @@ export default function Dashboard({ embedded, onPlanActivated }: DashboardProps 
               }}
             >
               <AlertCircle size={14} />
-              你已有 7 个未完成计划，请先完成或删除后再添加
+              你已有 {activeCount} 个未完成计划，请先完成或删除后再添加
             </div>
           )}
 
@@ -412,9 +415,7 @@ export default function Dashboard({ embedded, onPlanActivated }: DashboardProps 
               activePlans.map((plan) => (
                 <PlanItem
                   key={plan.id}
-                  plan={plan.id === store.currentPlanId
-                    ? { ...plan, currentDay: Math.max(plan.currentDay, store.currentDay) }
-                    : plan}
+                  plan={plan}
                   isCurrent={plan.id === store.currentPlanId}
                   isPinned={pinnedIds.includes(plan.id)}
                   selectMode={selectMode}
@@ -436,9 +437,7 @@ export default function Dashboard({ embedded, onPlanActivated }: DashboardProps 
               completedPlans.map((plan) => (
                 <PlanItem
                   key={plan.id}
-                  plan={plan.id === store.currentPlanId
-                    ? { ...plan, currentDay: Math.max(plan.currentDay, store.currentDay) }
-                    : plan}
+                  plan={plan}
                   isCurrent={plan.id === store.currentPlanId}
                   isPinned={pinnedIds.includes(plan.id)}
                   selectMode={selectMode}

@@ -1,14 +1,7 @@
-import { createTRPCClient, httpLink } from "@trpc/client";
-import superjson from "superjson";
-import type { AppRouter } from "../../api/router";
+import { createApiClient } from "@/lib/api-client";
+import { readAiStream } from "@/lib/ai-stream";
 import type { OutlineItem } from "@shared/outlineTypes";
 import type { LearningType } from "@shared/typeEngine";
-
-export interface StreamCallbacks {
-  onToken: (token: string) => void;
-  onComplete: (fullText: string) => void;
-  onError: (error: string) => void;
-}
 
 type AssessmentQuestion = {
   questionIndex: number;
@@ -22,21 +15,7 @@ type AssessmentQuestion = {
   difficulty: "basic" | "intermediate" | "advanced" | "expert";
 };
 
-const trpcClient = createTRPCClient<AppRouter>({
-  links: [
-    httpLink({
-      url: "/api/trpc",
-      transformer: superjson,
-      headers() {
-        const token = localStorage.getItem("yizhi_token");
-        return token ? { Authorization: `Bearer ${token}` } : {};
-      },
-      fetch(url, options) {
-        return fetch(url, { ...options, credentials: "include" });
-      },
-    }),
-  ],
-});
+const trpcClient = createApiClient();
 
 function getAuthHeaders(): Record<string, string> {
   const token = localStorage.getItem("yizhi_token");
@@ -60,25 +39,47 @@ function formatFetchError(error: unknown): string {
       msg.includes("networkerror") ||
       msg.includes("load failed"))
   ) {
-    return "无法连接服务器，请确认已在项目目录运行 npm run dev，并访问 http://localhost:3000";
-  }
-  if (error.name === "AbortError") {
-    return "请求已取消";
+    return import.meta.env.DEV
+      ? "无法连接服务器，请确认已在项目目录运行 npm run dev，并访问 http://localhost:3000"
+      : "网络连接中断，请检查网络后重试";
   }
   return error.message;
 }
 
-export interface QAStreamCallbacks extends StreamCallbacks {
-  onDone?: (qaId: number) => void;
+export type LessonRequest = {
+  planId: number;
+  dayNumber: number;
+  prompt: string;
+  learningType: LearningType;
+  skillLevel: string;
+  phaseOrder?: number;
+  totalDays?: number;
+  phaseName?: string;
+  phaseGoal?: string;
+};
+
+async function streamAi(url: string, body: unknown, onToken: (token: string) => void) {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: getAuthHeaders(),
+      credentials: "include",
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error || `API 请求失败: ${response.status}`);
+    }
+    return await readAiStream(response, onToken);
+  } catch (error) {
+    throw new Error(formatFetchError(error), { cause: error });
+  }
 }
 
 /**
  * AI 服务类 - 通过后端 API 调用 DeepSeek（密钥保存在服务端 .env）
  */
-export class AIService {
-  private abortController: AbortController | null = null;
-  private qaAbortController: AbortController | null = null;
-
+class AIService {
   async detectLearningType(goal: string): Promise<{ type: LearningType; reason: string }> {
     return trpcClient.ai.detectLearningType.mutate({ goal });
   }
@@ -107,184 +108,21 @@ export class AIService {
     });
   }
 
-  async askAI(question: string, context: string): Promise<string> {
-    return trpcClient.ai.ask.mutate({ question, context });
-  }
-
+  /** 流式回答；回答由服务端保存 */
   async streamQA(
-    planId: number,
-    dayNumber: number,
-    question: string,
-    callbacks: QAStreamCallbacks,
+    request: { planId: number; dayNumber: number; question: string },
+    onToken: (token: string) => void,
   ): Promise<void> {
-    this.qaAbortController = new AbortController();
-
-    try {
-      const response = await fetch("/api/ai/qa/stream", {
-        method: "POST",
-        headers: getAuthHeaders(),
-        credentials: "include",
-        body: JSON.stringify({ planId, dayNumber, question }),
-        signal: this.qaAbortController.signal,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(
-          (errorData as { error?: string }).error || `API 请求失败: ${response.status}`,
-        );
-      }
-
-      const reader = response.body?.getReader();
-      if (!reader) {
-        throw new Error("无法读取响应流");
-      }
-
-      const decoder = new TextDecoder();
-      let fullText = "";
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith("data: ")) continue;
-
-          const data = trimmed.slice(6);
-          if (data === "[DONE]") continue;
-
-          try {
-            const parsed = JSON.parse(data) as {
-              type?: string;
-              qaId?: number;
-              choices?: Array<{ delta?: { content?: string } }>;
-            };
-
-            if (parsed.type === "done") {
-              callbacks.onDone?.(parsed.qaId || 0);
-              continue;
-            }
-
-            const content = parsed.choices?.[0]?.delta?.content;
-            if (content) {
-              fullText += content;
-              callbacks.onToken(content);
-            }
-          } catch {
-            // 忽略解析错误的行
-          }
-        }
-      }
-
-      callbacks.onComplete(fullText);
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        callbacks.onError("回答已取消");
-      } else {
-        callbacks.onError(formatFetchError(error));
-      }
-    }
+    await streamAi("/api/ai/qa/stream", request, onToken);
   }
 
+  /** 流式生成课程；正文由服务端保存，断开连接不影响保存 */
   async streamContent(
-    prompt: string,
-    learningType: LearningType = "abstract_logic",
-    skillLevel: string = "l1",
-    callbacks: StreamCallbacks,
-    meta: {
-      dayNumber?: number;
-      phaseOrder?: number;
-      totalDays?: number;
-      phaseName?: string;
-      phaseGoal?: string;
-    } = {},
-  ): Promise<void> {
-    this.abortController = new AbortController();
-
-    try {
-      const response = await fetch("/api/ai/stream", {
-        method: "POST",
-        headers: getAuthHeaders(),
-        credentials: "include",
-        body: JSON.stringify({
-          prompt,
-          learningType,
-          skillLevel,
-          dayNumber: meta.dayNumber ?? 1,
-          phaseOrder: meta.phaseOrder,
-          totalDays: meta.totalDays,
-          phaseName: meta.phaseName,
-          phaseGoal: meta.phaseGoal,
-        }),
-        signal: this.abortController.signal,
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(
-          (errorData as { error?: string }).error || `API 请求失败: ${response.status}`,
-        );
-      }
-
-      const reader = response.body?.getReader();
-      if (!reader) {
-        throw new Error("无法读取响应流");
-      }
-
-      const decoder = new TextDecoder();
-      let fullText = "";
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith("data: ")) continue;
-
-          const data = trimmed.slice(6);
-          if (data === "[DONE]") continue;
-
-          try {
-            const parsed = JSON.parse(data);
-            const content = parsed.choices?.[0]?.delta?.content;
-            if (content) {
-              fullText += content;
-              callbacks.onToken(content);
-            }
-          } catch {
-            // 忽略解析错误的行
-          }
-        }
-      }
-
-      callbacks.onComplete(fullText);
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        callbacks.onError("生成已取消");
-      } else {
-        callbacks.onError(formatFetchError(error));
-      }
-    }
-  }
-
-  abort() {
-    this.abortController?.abort();
-  }
-
-  abortQA() {
-    this.qaAbortController?.abort();
+    request: LessonRequest,
+    onToken: (token: string) => void,
+  ): Promise<{ truncated: boolean }> {
+    const done = await streamAi("/api/ai/stream", request, onToken);
+    return { truncated: !!done.truncated };
   }
 }
 

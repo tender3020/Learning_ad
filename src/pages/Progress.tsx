@@ -89,10 +89,7 @@ export default function Progress() {
     return "需加强";
   };
 
-  const totalCorrect = scores?.reduce((sum, s) => sum + s.correctAnswers, 0) || 0;
-  const totalAttempts = (scores?.reduce((s, sc) => s + sc.questionsAsked, 0) || 0) + totalCorrect;
-  const quizAccuracy =
-    totalCorrect > 0 && totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : 0;
+  const quizAccuracy = stats?.quizAccuracy ?? 0;
 
   const formatDate = (date: Date | null) => {
     if (!date) return "";
@@ -130,6 +127,7 @@ export default function Progress() {
   }
 
   const outline = outlineData?.outline || [];
+  const planProgressDay = plans?.find((p) => p.id === store.currentPlanId)?.currentDay ?? 1;
 
   return (
     <div className="h-full overflow-y-auto">
@@ -145,7 +143,7 @@ export default function Progress() {
           className="surface-elevated rounded-xl md:rounded-2xl p-3 md:p-5 mb-4 md:mb-6"
         >
           <h2 className="text-xs md:text-sm font-medium text-token-secondary mb-3">阶段旅程</h2>
-          <PhaseTimeline outline={outline} currentDay={store.currentDay} />
+          <PhaseTimeline outline={outline} currentDay={planProgressDay} />
         </motion.div>
 
         <div className="flex items-center gap-2 surface-elevated rounded-xl p-1 w-fit mb-4 md:mb-6">
@@ -176,7 +174,7 @@ export default function Progress() {
                 { label: "总体掌握度", value: `${Math.round(stats?.avgScore || 0)}%`, icon: Target, color: "var(--brand-primary)", detail: "加权综合评分" },
                 { label: "已学知识点", value: `${stats?.totalTopics || 0}`, icon: Brain, color: "var(--color-success)", detail: "个知识模块" },
                 { label: "学习时长", value: `${stats?.totalStudyMinutes || 0}m`, icon: Clock, color: "var(--color-warning)", detail: "累计分钟" },
-                { label: "练习正确率", value: `${quizAccuracy}%`, icon: CheckCircle2, color: "var(--brand-secondary)", detail: `${totalCorrect} 次正确` },
+                { label: "练习正确率", value: `${quizAccuracy}%`, icon: CheckCircle2, color: "var(--brand-secondary)", detail: `${stats?.quizCorrect ?? 0} 次正确` },
               ].map((stat, i) => (
                 <motion.div
                   key={stat.label}
