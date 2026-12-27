@@ -38,7 +38,9 @@ export interface DayContentPromptInput {
 
 /** 构建每日学习内容 user prompt：只给今天的事实，结构与写法由 system prompt 规定 */
 export function buildDayContentPrompt(input: DayContentPromptInput): string {
-  const { planGoal, dayNumber, totalDays, today, prevDay, chapterTitles, learningType, genre, bookPlan, skillLevel } = input;
+  const { planGoal, dayNumber, totalDays, today, chapterTitles, learningType, genre, bookPlan, skillLevel } = input;
+  // 第 1 天没有上一课。调用方若仍传入前一天，也不写进 prompt，避免正文回顾并不存在的「昨天」。
+  const prevDay = dayNumber <= 1 ? undefined : input.prevDay;
 
   const phases = allocatePhases(learningType, totalDays, { genre, bookPlan });
   const phase =
@@ -59,6 +61,12 @@ export function buildDayContentPrompt(input: DayContentPromptInput): string {
     [genre ? "承接" : "前置要求", prerequisites],
     ["难度级别", today.difficulty],
     ["预计时长", `${today.estimatedMinutes || 30} 分钟（含练习）`],
+    [
+      "第一天",
+      dayNumber <= 1
+        ? "今天是这门课的第一天，前面没有上过课。开头直接讲今天的内容，今天要用到的知识直接讲清楚。"
+        : undefined,
+    ],
     [
       "昨日学习",
       prevDay &&

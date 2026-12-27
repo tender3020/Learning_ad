@@ -192,4 +192,25 @@ describe("抽象逻辑型子类的计划", () => {
     expect(prompt).not.toContain("全书");
     expect(prompt).not.toContain("上课方式");
   });
+
+  it("第 1 天写明前面没有上过课，也不带入前一天", () => {
+    const prompt = buildDayContentPrompt({
+      planGoal: "Python 入门",
+      dayNumber: 1,
+      totalDays: 7,
+      learningType: "operation_logic",
+      genre: "language",
+      skillLevel: "l1",
+      today: {
+        title: "用列表存成绩", goal: "", keywords: "", estimatedMinutes: 30, phaseOrder: 1,
+        anchor: "能取出第一个成绩", beat: "把五个成绩存进列表", chapterForm: "跟着做",
+        hook: "怎样按位置取成绩",
+      },
+      prevDay: { title: "用循环做事", goal: "", hook: "怎样存很多个数" },
+    });
+    expect(prompt).toContain("【第一天】今天是这门课的第一天，前面没有上过课");
+    expect(prompt).not.toContain("昨日学习");
+    expect(prompt).not.toContain("昨日留下的问题");
+    expect(prompt).not.toContain("用循环做事");
+  });
 });

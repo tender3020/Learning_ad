@@ -202,7 +202,7 @@ sequenceDiagram
 | SSE 客户端 | [`src/services/aiService.ts`](../src/services/aiService.ts) `streamContent`；生成状态按计划和天存于 [`useLessonDrafts.ts`](../src/stores/useLessonDrafts.ts)，由 [`useLesson.ts`](../src/hooks/useLesson.ts) 使用 |
 | SSE 服务端 | [`api/boot.ts`](../api/boot.ts) POST `/api/ai/stream` → [`api/services/aiService.ts`](../api/services/aiService.ts) |
 | System prompt | 数据库模板 `content:{type}`（有子类时为 `content:network_assoc:{genre}`，拼入 `book_frameworks` 的写法），由 [`promptService.ts`](../api/services/promptService.ts) 组装；源文件为 [`db/seed-prompts.ts`](../db/seed-prompts.ts) 和 [`db/seed-content-phases.ts`](../db/seed-content-phases.ts) |
-| User prompt | [`shared/contentPrompt.ts`](../shared/contentPrompt.ts) 给出今日信息，带子类的计划另给全书问题、线索、主线位置、承接、写法、内容范围、前后悬念和全书目录；服务端 [`learnerContext.ts`](../api/services/learnerContext.ts) 追加已学内容、昨日小结和最近答错的题 |
+| User prompt | [`shared/contentPrompt.ts`](../shared/contentPrompt.ts) 给出今日信息；第 1 天写明前面没有上过课。带子类的计划另给全书问题、线索、主线位置、承接、写法、内容范围、前后悬念和全书目录；服务端 [`learnerContext.ts`](../api/services/learnerContext.ts) 追加已学内容、昨日小结和最近答错的题 |
 | 持久化 | [`api/services/contentService.ts`](../api/services/contentService.ts) `saveLesson` → `learning_contents`；`content.saveContent` 仅为旧版客户端保留 |
 | 状态查询 | `getContent`, `isGenerating`（刷新页面后恢复等待）, `getContentStatuses`, `updateStatus` |
 

@@ -712,6 +712,14 @@ body > div[id^="dmermaid-"] {
   margin: 0 auto;
 }
 
+/* 流程图节点里的段落不要套正文的段距和颜色，否则测量宽度和实际显示会对不上 */
+.markdown-body .mermaid-diagram .nodeLabel p,
+.mermaid-lightbox .nodeLabel p {
+  margin: 0;
+  color: inherit;
+  line-height: 1.5;
+}
+
 .mermaid-lightbox {
   position: fixed;
   top: var(--vv-top, 0px);
