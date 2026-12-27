@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
-import { resolveSubtype } from "@shared/subtypes";
-import { GENRE_KEYS } from "@shared/genres";
-import { FIELD_KEYS } from "@shared/fields";
-import { TRACK_KEYS } from "@shared/tracks";
+import { resolveSubtype, SUBTYPE_KEYS } from "@shared/subtypes";
 import { resolveBookPlan } from "@shared/bookPlan";
 import * as ai from "./services/aiService";
 import { bookPlanSchema, planBook } from "./services/bookPlanService";
@@ -29,7 +26,7 @@ export const aiRouter = createRouter({
       z.object({
         goal: z.string().min(1),
         totalDays: z.number().int().min(1).max(365),
-        genre: z.enum([...GENRE_KEYS, ...TRACK_KEYS, ...FIELD_KEYS]),
+        genre: z.enum(SUBTYPE_KEYS),
         skillLevel: z.string().default("l1"),
       }),
     )
@@ -43,7 +40,7 @@ export const aiRouter = createRouter({
         goal: z.string().min(1),
         totalDays: z.number().int().min(1).max(365),
         learningType: learningTypeSchema.default("abstract_logic"),
-        genre: z.enum([...GENRE_KEYS, ...TRACK_KEYS, ...FIELD_KEYS]).nullish(),
+        genre: z.enum(SUBTYPE_KEYS).nullish(),
         bookPlan: bookPlanSchema.nullish(),
         skillLevel: z.string().default("l1"),
         planId: z.number().optional(),

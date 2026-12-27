@@ -146,27 +146,27 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
   // ---- 操作逻辑型：编程语言 ----
   {
     genre: "language", title: "Python 官方教程", author: "Python Software Foundation", kind: "textbook", pattern: "doctrinal",
-    structure: "先带读者尝一遍语言能做什么，再按依赖顺序讲控制流、数据结构、模块、输入输出、错误和库；每节都配可以立刻运行的短例子",
-    craft: "例子短到能一眼看完，先给代码和运行结果，再解释新出现的写法；相近的写法放在一起比较",
+    structure: "先让读者运行并改一个短例子，再按依赖顺序讲控制流、数据结构、模块、输入输出、错误和库；每一节结束时都有一个能再次运行的程序",
+    craft: "例子短到能一眼看完；先给代码和运行结果，再解释新出现的写法；相近的写法放在一起，比较输出和适用场合",
     sourceUrl: "https://docs.python.org/zh-cn/3/tutorial/",
   },
   {
     genre: "language", title: "Python Crash Course", author: "Eric Matthes", kind: "trade", pattern: "problem_driven",
-    structure: "前半本按语法顺序打基础，每章末尾有动手练习；后半本用三个完整项目把前面的知识串起来",
-    craft: "每个概念都落到一个能运行的小程序上；项目分步推进，每一步都给出完整代码和运行结果",
+    structure: "前半按语法依赖打基础，每章末尾用刚学的写法完成练习；后半用完整项目把前面的写法重新用一遍，项目进行中不再回头补基础",
+    craft: "每个概念都落到一个能运行的小程序；项目分步推进，每一步给出这一步新增的代码和运行结果，并说明怎样确认做对了",
     sourceUrl: "https://nostarch.com/python-crash-course-3rd-edition",
   },
   {
     genre: "language", title: "Automate the Boring Stuff with Python", author: "Al Sweigart", kind: "trade", pattern: "problem_driven",
-    structure: "基础语法只讲到够用，然后每一章解决一类日常的重复工作，章末给出一个完整的实用程序",
-    craft: "从一件繁琐的手工活开始，说明为什么值得写程序；程序写完后讨论它的局限和可以改进的地方",
+    structure: "基础写法只讲到够完成任务，然后每一章解决一类日常重复工作；章末的程序能独立运行，并再次用到前面几章的写法",
+    craft: "从一件手工做很烦的事开始，先做出能用的程序，再说明它处理不了的情况，以及下一步可以怎样改",
     sourceUrl: "https://automatetheboringstuff.com/",
   },
   // ---- 操作逻辑型：项目实战 ----
   {
     genre: "project", title: "Flask Mega-Tutorial", author: "Miguel Grinberg", kind: "trade", pattern: "problem_driven",
-    structure: "一个应用从头做到尾，每章只加一个功能；每章结束时应用都能运行，并提交一次代码",
-    craft: "先说这一章要加什么、为什么现在加；代码写明放在哪个文件，章末给出运行方法和结果",
+    structure: "一个应用从头做到尾，每章只加一个用户能看见的功能；每章结束时应用仍能启动，并且能演示到今天为止的功能",
+    craft: "先写明今天开始前应用能做什么；代码写明放在哪个文件、替换哪一段；章末重新运行，确认旧功能还在",
     sourceUrl: "https://blog.miguelgrinberg.com/post/the-flask-mega-tutorial-part-i-hello-world",
   },
   {
@@ -184,8 +184,8 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
   // ---- 操作逻辑型：数据处理 ----
   {
     genre: "data", title: "SQLBolt", author: "SQLBolt", kind: "textbook", pattern: "problem_driven",
-    structure: "每一课讲一个查询用法，紧接着在同一个示例数据库上做几道交互练习，由简单查询走到多表和修改数据",
-    craft: "先用一句话说明这个用法解决什么问题，再给出语法和例子，然后让读者自己写查询",
+    structure: "始终使用同一个示例数据库；每一课只增加一种查询能力，练习就在这批数据上完成，由单表查询走到多表和修改数据",
+    craft: "先给出要回答的问题和查询前的表，再写查询；查询之后展示结果表，并说明结果里每一行对应问题的哪一部分",
     sourceUrl: "https://sqlbolt.com/",
   },
   {
@@ -203,8 +203,8 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
   // ---- 操作逻辑型：软件操作 ----
   {
     genre: "software", title: "Microsoft Excel 帮助与学习", author: "Microsoft", kind: "textbook", pattern: "doctrinal",
-    structure: "按任务组织：输入与整理数据、公式、图表、分析；每个任务给出适用场景和操作步骤",
-    craft: "步骤按顺序编号，写明点哪里、输入什么；配示例文件，说明做完后应该看到的结果",
+    structure: "按要完成的任务组织，如整理数据、用公式计算、做图表、做汇总；每个任务结束时留下一份能再次打开的文件",
+    craft: "步骤写明点哪里、输入什么、做完后屏幕上应看到什么；容易点错的地方同时给出撤回办法",
     sourceUrl: "https://support.microsoft.com/zh-cn/excel",
   },
   {
@@ -222,8 +222,8 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
   // ---- 操作逻辑型：命令行与工具 ----
   {
     genre: "command", title: "Pro Git", author: "Scott Chacon, Ben Straub", kind: "textbook", pattern: "doctrinal",
-    structure: "先讲版本控制的基本概念，再按日常使用、分支、协作推进，最后讲内部原理；每一步都配命令和输出",
-    craft: "先解释概念，再用命令验证；展示命令的真实输出，并说明输出每一部分的含义",
+    structure: "先在同一个仓库里完成查看、提交和分支，再处理协作和冲突，最后才解释内部怎样保存这些状态；每一步都留下可以再次查看的仓库状态",
+    craft: "会改动仓库的命令之前先查看现状；命令之后展示输出，并说明用哪条命令确认已经成功",
     sourceUrl: "https://git-scm.com/book/zh/v2",
   },
   {
@@ -241,8 +241,8 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
   // ---- 抽象逻辑型：数学 ----
   {
     genre: "math", title: "MIT 18.01 Single Variable Calculus", author: "MIT OpenCourseWare", kind: "textbook", pattern: "doctrinal",
-    structure: "按依赖顺序推进：先极限与连续，再导数及其应用，再积分与基本定理；每一讲只引入当天需要的新工具",
-    craft: "先用图像或数值例子看见现象，再给出定义和定理；证明写出关键步骤，并配可以手算的练习",
+    structure: "按依赖推进：先用极限说清接近，再定义连续和导数，再讲导数的应用，最后进入积分和基本定理；后一讲用到的定义前一讲已经用例子核对过",
+    craft: "先用图像或数值看见现象，再给出定义；证明写出关键步骤和依据；练习能手算，算完用定义或特例检查",
     sourceUrl: "https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/",
   },
   {
@@ -260,8 +260,8 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
   // ---- 抽象逻辑型：理论物理 ----
   {
     genre: "physics", title: "Feynman Lectures on Physics, Volume 1", author: "Richard Feynman", kind: "textbook", pattern: "problem_driven",
-    structure: "从基本观念走到力学、振动和少量统计物理；每一讲抓住一个物理图像，再给出定量关系",
-    craft: "用可以想象的实验或日常现象引出定律，再说明定律能算出什么、在哪里不再适用",
+    structure: "每一讲抓住一个可以想象的现象，先建立物理图像，再给出能计算的关系；后一讲使用前一讲已经算过的量",
+    craft: "从现象引出要测量的量，再写定律；算出结果后说明它在什么条件下不再适用",
     sourceUrl: "https://www.feynmanlectures.caltech.edu/",
   },
   {
@@ -279,8 +279,8 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
   // ---- 抽象逻辑型：概率统计 ----
   {
     genre: "statistics", title: "OpenIntro Statistics", author: "OpenIntro", kind: "textbook", pattern: "doctrinal",
-    structure: "先讲数据和概率，再讲分布、抽样和推断；每个推断方法都配一个真实问题，并讨论前提",
-    craft: "用小数据把计算做完，再解释结果意味着什么、不意味着什么；强调检查方法的前提",
+    structure: "先讲数据和概率，再讲分布、抽样和推断；每个推断方法都配一个具体问题，计算之前先写前提",
+    craft: "用小数据把计算做完，再分开写结果说明了什么、没有说明什么；前提不成立时停止解释",
     sourceUrl: "https://www.openintro.org/book/os/",
   },
   {
@@ -298,8 +298,8 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
   // ---- 抽象逻辑型：逻辑与算法理论 ----
   {
     genre: "logic", title: "Mathematics for Computer Science", author: "MIT OpenCourseWare", kind: "textbook", pattern: "doctrinal",
-    structure: "先讲证明和归纳，再讲数论、图和计数；每一部分都要求写出完整证明，而不只是算出答案",
-    craft: "给出命题后示范怎样选择证明方法，并指出常见的错误推理",
+    structure: "先练把证明写完整，再进入数论、图和计数；后面的对象都用前面已经写过的证明方法处理",
+    craft: "给出命题后先选证明方法并说明理由，再逐步写出；常见的错误推理单独指出错在哪一步",
     sourceUrl: "https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-fall-2010/",
   },
   {

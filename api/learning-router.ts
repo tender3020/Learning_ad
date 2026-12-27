@@ -6,10 +6,7 @@ import { learningPlans, learningOutline, learningContents, quizResults, masteryS
 import { eq, and, count, desc, inArray } from "drizzle-orm";
 import { LEARNING_TYPES } from "@shared/typeEngine";
 import { resolveBookPlan } from "@shared/bookPlan";
-import { resolveSubtype } from "@shared/subtypes";
-import { GENRE_KEYS } from "@shared/genres";
-import { FIELD_KEYS } from "@shared/fields";
-import { TRACK_KEYS } from "@shared/tracks";
+import { resolveSubtype, SUBTYPE_KEYS } from "@shared/subtypes";
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
 import { bookPlanSchema } from "./services/bookPlanService";
 import { removePlanUploads } from "./lib/uploads";
@@ -23,7 +20,7 @@ export const learningRouter = createRouter({
         subject: z.string().optional(),
         totalDays: z.number().int().min(1).max(365).default(30),
         learningType: z.string().optional(),
-        genre: z.enum([...GENRE_KEYS, ...TRACK_KEYS, ...FIELD_KEYS]).nullish(),
+        genre: z.enum(SUBTYPE_KEYS).nullish(),
       })
     )
     .mutation(async ({ ctx, input }) => {
