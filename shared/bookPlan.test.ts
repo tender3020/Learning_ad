@@ -4,11 +4,13 @@ import {
   findOutOfOrderDays,
   formatBookSpine,
   formatOrderOptions,
+  TRACK_ORDERS,
   parseAnchorYear,
   resolveBookPlan,
   type BookPlan,
 } from "./bookPlan";
 import { GENRE_KEYS } from "./genres";
+import { TRACK_KEYS } from "./tracks";
 import { allocatePhases, formatBookParts } from "./outlinePhases";
 
 const plan: BookPlan = {
@@ -84,5 +86,24 @@ describe("年份顺序", () => {
 
   it("相差两年以内不算倒退", () => {
     expect(findOutOfOrderDays(days("1069 年", "1071 年", "1069 年", "1074 年"))).toEqual([]);
+  });
+});
+
+describe("操作逻辑型的推进方式", () => {
+  it.each(TRACK_KEYS)("%s 至少有两种推进方式，key 不重复，都写进选择说明", (track) => {
+    const orders = TRACK_ORDERS[track];
+    expect(orders.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(orders.map((o) => o.key)).size).toBe(orders.length);
+    const options = formatOrderOptions(track);
+    for (const order of orders) {
+      expect(options).toContain(`${order.key}（${order.name}）`);
+      expect(options).toContain(order.cover);
+    }
+  });
+
+  it("网络关联型的子类拿不到操作逻辑型的推进方式，反过来也一样", () => {
+    expect(resolveBookPlan("language", { ...plan, order: "basics" })?.order).toBe("basics");
+    expect(resolveBookPlan("language", plan)).toBeNull();
+    expect(resolveBookPlan("person", { ...plan, order: "basics" })).toBeNull();
   });
 });

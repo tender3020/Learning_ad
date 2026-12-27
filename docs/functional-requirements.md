@@ -137,10 +137,10 @@ flowchart LR
 | 阶段 | 用户操作 | 前端调用 | 后端/AI | 数据写入 |
 |------|----------|----------|---------|----------|
 | 类型判定 | 提交目标 | `ai.detectLearningType` | [`aiService.detectLearningType`](../api/services/aiService.ts) + 数据库模板 `detect:main`；返回类型、把握程度、备选和理由，调用失败时返回低把握 | — |
-| 确认类型 | 接受推荐或改选；网络关联型另选子类（人物、事件、历史、地理、法律、政治、文学或通用） | `Onboarding.tsx` `handleConfirmType` | — | — |
+| 确认类型 | 接受推荐或改选；网络关联型另选子类（人物、事件、历史、地理、法律、政治、文学或通用），操作逻辑型另选子类（编程语言、项目实战、数据处理、软件操作、命令行与工具或通用） | `Onboarding.tsx` `handleConfirmType` | — | — |
 | 能力评估 | 答 5 题或跳过 | `assessment.create/submitAnswer/complete` | [`assessment-router.ts`](../api/assessment-router.ts) | `assessments`, `assessment_answers` |
 | 建计划 | 确认大纲 | `learning.createPlan` | [`learning-router.ts`](../api/learning-router.ts) | `learning_plans` |
-| 全书规划 | 自动，仅带子类的计划；大纲确认页显示推进方式、全书问题、线索和各部目标 | `ai.planBook` | 数据库模板 `outline:network_assoc:{genre}:plan` + DeepSeek；从 [`shared/bookPlan.ts`](../shared/bookPlan.ts) 的推进方式中选一种；重试一次仍失败则返回 null，大纲改用固定分段 | — |
+| 全书规划 | 自动，仅带子类的计划（操作逻辑型为课程规划，模板 `outline:operation_logic:{track}:plan`）；大纲确认页显示推进方式、全书问题、线索和各部目标 | `ai.planBook` | 数据库模板 `outline:network_assoc:{genre}:plan` + DeepSeek；从 [`shared/bookPlan.ts`](../shared/bookPlan.ts) 的推进方式中选一种；重试一次仍失败则返回 null，大纲改用固定分段 | — |
 | 生成大纲 | 自动 | `ai.generateOutline` | 数据库模板 `outline:{type}`（有子类时为 `outline:network_assoc:{genre}`，不存在则回退）+ DeepSeek；各阶段天数由 `allocatePhases` 按水平和语言目标调整；截断时保留完整的天并分批补齐，缺失超过 10% 报错；有全书规划时按分部分批同时生成，再校对各批接缝，按时间推进的书重写年份倒退的章 | — |
 | 存大纲 | 自动 | `learning.saveOutline` | bulk insert | `learning_outline` |
 | 关联评估 | 自动 | `assessment.updatePlanId` | — | 更新 `assessments.planId` |

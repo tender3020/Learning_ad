@@ -143,6 +143,101 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
     craft: "逐句细读，由字词讲到感受，再联系作者经历；通过比较说出每位作者独有的地方",
     sourceUrl: "https://weread.qq.com/web/bookDetail/dfd32470811e7cf8bg019743",
   },
+  // ---- 操作逻辑型：编程语言 ----
+  {
+    genre: "language", title: "Python 官方教程", author: "Python Software Foundation", kind: "textbook", pattern: "doctrinal",
+    structure: "先带读者尝一遍语言能做什么，再按依赖顺序讲控制流、数据结构、模块、输入输出、错误和库；每节都配可以立刻运行的短例子",
+    craft: "例子短到能一眼看完，先给代码和运行结果，再解释新出现的写法；相近的写法放在一起比较",
+    sourceUrl: "https://docs.python.org/zh-cn/3/tutorial/",
+  },
+  {
+    genre: "language", title: "Python Crash Course", author: "Eric Matthes", kind: "trade", pattern: "problem_driven",
+    structure: "前半本按语法顺序打基础，每章末尾有动手练习；后半本用三个完整项目把前面的知识串起来",
+    craft: "每个概念都落到一个能运行的小程序上；项目分步推进，每一步都给出完整代码和运行结果",
+    sourceUrl: "https://nostarch.com/python-crash-course-3rd-edition",
+  },
+  {
+    genre: "language", title: "Automate the Boring Stuff with Python", author: "Al Sweigart", kind: "trade", pattern: "problem_driven",
+    structure: "基础语法只讲到够用，然后每一章解决一类日常的重复工作，章末给出一个完整的实用程序",
+    craft: "从一件繁琐的手工活开始，说明为什么值得写程序；程序写完后讨论它的局限和可以改进的地方",
+    sourceUrl: "https://automatetheboringstuff.com/",
+  },
+  // ---- 操作逻辑型：项目实战 ----
+  {
+    genre: "project", title: "Flask Mega-Tutorial", author: "Miguel Grinberg", kind: "trade", pattern: "problem_driven",
+    structure: "一个应用从头做到尾，每章只加一个功能；每章结束时应用都能运行，并提交一次代码",
+    craft: "先说这一章要加什么、为什么现在加；代码写明放在哪个文件，章末给出运行方法和结果",
+    sourceUrl: "https://blog.miguelgrinberg.com/post/the-flask-mega-tutorial-part-i-hello-world",
+  },
+  {
+    genre: "project", title: "The Odin Project: Foundations", author: "The Odin Project", kind: "textbook", pattern: "problem_driven",
+    structure: "每个知识点后面紧跟练习，课程中间和结尾各有一个较大的项目，把学过的内容综合起来",
+    craft: "要求学员先自己查资料、自己尝试，再对照参考做法；强调读懂报错和调试",
+    sourceUrl: "https://www.theodinproject.com/paths/foundations/courses/foundations",
+  },
+  {
+    genre: "project", title: "Full Stack Open", author: "University of Helsinki", kind: "textbook", pattern: "problem_driven",
+    structure: "每一部分围绕一个主题，配一组必须提交的练习；各部分合起来完成同一个应用，从界面做到服务器和数据库",
+    craft: "先给出要完成的任务，再讲需要的概念；强调每一步都运行验证，出错时怎样定位",
+    sourceUrl: "https://fullstackopen.com/en/",
+  },
+  // ---- 操作逻辑型：数据处理 ----
+  {
+    genre: "data", title: "SQLBolt", author: "SQLBolt", kind: "textbook", pattern: "problem_driven",
+    structure: "每一课讲一个查询用法，紧接着在同一个示例数据库上做几道交互练习，由简单查询走到多表和修改数据",
+    craft: "先用一句话说明这个用法解决什么问题，再给出语法和例子，然后让读者自己写查询",
+    sourceUrl: "https://sqlbolt.com/",
+  },
+  {
+    genre: "data", title: "Python for Data Analysis", author: "Wes McKinney", kind: "trade", pattern: "doctrinal",
+    structure: "先介绍工具和数据结构，再按读取、清洗、整理、合并、分组、时间序列、可视化的流程推进，最后用真实数据集做完整案例",
+    craft: "每个操作用小数据演示，给出输入和输出；真实案例展示从原始数据到结论的完整过程",
+    sourceUrl: "https://wesmckinney.com/book/",
+  },
+  {
+    genre: "data", title: "R for Data Science", author: "Hadley Wickham", kind: "textbook", pattern: "problem_driven",
+    structure: "按数据科学的工作流程组织：导入、整理、转换、可视化、建模、沟通；每章围绕一类问题，配练习",
+    craft: "从一个问题出发，展示怎样一步步处理数据得到答案；强调探索和验证，不只给出最终结果",
+    sourceUrl: "https://r4ds.hadley.nz/",
+  },
+  // ---- 操作逻辑型：软件操作 ----
+  {
+    genre: "software", title: "Microsoft Excel 帮助与学习", author: "Microsoft", kind: "textbook", pattern: "doctrinal",
+    structure: "按任务组织：输入与整理数据、公式、图表、分析；每个任务给出适用场景和操作步骤",
+    craft: "步骤按顺序编号，写明点哪里、输入什么；配示例文件，说明做完后应该看到的结果",
+    sourceUrl: "https://support.microsoft.com/zh-cn/excel",
+  },
+  {
+    genre: "software", title: "GCFGlobal Excel 教程", author: "GCFGlobal", kind: "textbook", pattern: "problem_driven",
+    structure: "从认识界面开始，每一课讲一个功能，配一个可以下载的练习文件，让读者跟着做",
+    craft: "截图式的分步说明，每一步只做一个动作；课后用同一个文件练习刚学的功能",
+    sourceUrl: "https://edu.gcfglobal.org/en/excel/",
+  },
+  {
+    genre: "software", title: "Photoshop 官方教程", author: "Adobe", kind: "textbook", pattern: "problem_driven",
+    structure: "按真实的修图和设计任务组织，每个教程完成一件作品，从打开素材做到导出",
+    craft: "先展示完成后的效果，再分步操作；每一步说明参数的作用和调整的尺度",
+    sourceUrl: "https://helpx.adobe.com/cn/photoshop/tutorials.html",
+  },
+  // ---- 操作逻辑型：命令行与工具 ----
+  {
+    genre: "command", title: "Pro Git", author: "Scott Chacon, Ben Straub", kind: "textbook", pattern: "doctrinal",
+    structure: "先讲版本控制的基本概念，再按日常使用、分支、协作推进，最后讲内部原理；每一步都配命令和输出",
+    craft: "先解释概念，再用命令验证；展示命令的真实输出，并说明输出每一部分的含义",
+    sourceUrl: "https://git-scm.com/book/zh/v2",
+  },
+  {
+    genre: "command", title: "The Missing Semester of Your CS Education", author: "MIT", kind: "textbook", pattern: "problem_driven",
+    structure: "每一讲一个工具主题，从命令行、编辑器到版本控制和调试；每讲配课后练习，要求在自己的电脑上完成",
+    craft: "用真实的工作场景引出工具，现场演示命令和结果；强调动手练习而不是记住命令",
+    sourceUrl: "https://missing.csail.mit.edu/",
+  },
+  {
+    genre: "command", title: "The Linux Command Line", author: "William Shotts", kind: "trade", pattern: "doctrinal",
+    structure: "从 shell 基础讲起，再到文件操作、重定向、权限，最后写 shell 脚本；每章介绍一组相关命令",
+    craft: "每条命令给出用法和示例输出，说明常用选项；鼓励读者在终端里亲手试",
+    sourceUrl: "https://linuxcommand.org/tlcl.php",
+  },
 ];
 
 const PATTERN_LABELS: Record<BookSeed["pattern"], string> = {

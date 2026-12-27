@@ -18,7 +18,8 @@
  * ============================================================================
  */
 
-import { resolveGenre, type Genre } from "./genres";
+import { detectionSubtype, resolveSubtype } from "./subtypes";
+import type { PlanKind } from "./bookPlan";
 
 export type LearningType =
   | "abstract_logic"
@@ -58,8 +59,8 @@ export interface TypeDetection {
   confidence: TypeConfidence;
   /** 第二合适的类型 */
   alternative: LearningType | null;
-  /** 类型或备选为网络关联型时的子类；null 表示按通用写法 */
-  genre: Genre | null;
+  /** 类型或备选为网络关联型、操作逻辑型时的子类；null 表示按通用写法 */
+  genre: PlanKind | null;
   reason: string;
 }
 
@@ -90,19 +91,19 @@ export function parseTypeDetection(response: string): TypeDetection | null {
   }
   const alternative = findLearningType(fields[3]);
   const genreField = fields[4]?.toLowerCase();
-  const genre = resolveGenre("network_assoc", genreField);
+  const genre = resolveSubtype("network_assoc", genreField) ?? resolveSubtype("operation_logic", genreField);
   const hasGenreField = genre !== null || genreField === "none";
   return {
     type,
     confidence,
     alternative: alternative === type ? null : alternative,
-    genre: [type, alternative].includes("network_assoc") ? genre : null,
+    genre: detectionSubtype([type, alternative], genreField),
     reason: fields.slice(hasGenreField ? 5 : 4).join("|").replace(/。$/, ""),
   };
 }
 
 /** 大纲每天预估输出 token（紧凑 JSON），用于动态计算 max_tokens 上限 */
-export function getOutlineTokensPerDay(type: LearningType, genre?: Genre | null): number {
+export function getOutlineTokensPerDay(type: LearningType, genre?: PlanKind | null): number {
   // 每章另有位置、承接、写法、内容范围和悬念
   if (genre) return 190;
   const perDay: Record<LearningType, number> = {

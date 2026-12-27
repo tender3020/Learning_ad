@@ -6,7 +6,9 @@ import { learningPlans, learningOutline, learningContents, quizResults, masteryS
 import { eq, and, count, desc, inArray } from "drizzle-orm";
 import { LEARNING_TYPES } from "@shared/typeEngine";
 import { resolveBookPlan } from "@shared/bookPlan";
-import { GENRE_KEYS, resolveGenre } from "@shared/genres";
+import { resolveSubtype } from "@shared/subtypes";
+import { GENRE_KEYS } from "@shared/genres";
+import { TRACK_KEYS } from "@shared/tracks";
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
 import { bookPlanSchema } from "./services/bookPlanService";
 import { removePlanUploads } from "./lib/uploads";
@@ -20,7 +22,7 @@ export const learningRouter = createRouter({
         subject: z.string().optional(),
         totalDays: z.number().int().min(1).max(365).default(30),
         learningType: z.string().optional(),
-        genre: z.enum(GENRE_KEYS).nullish(),
+        genre: z.enum([...GENRE_KEYS, ...TRACK_KEYS]).nullish(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -48,7 +50,7 @@ export const learningRouter = createRouter({
         status: "active",
         currentDay: 1,
         learningType,
-        genre: resolveGenre(learningType, input.genre),
+        genre: resolveSubtype(learningType, input.genre),
       });
 
       const planId = Number(result[0].insertId);
@@ -218,7 +220,7 @@ export const learningRouter = createRouter({
         throw new Error("学习计划不存在");
       }
 
-      const genre = resolveGenre(plans[0].learningType, plans[0].genre);
+      const genre = resolveSubtype(plans[0].learningType, plans[0].genre);
       const bookPlan = resolveBookPlan(genre, input.bookPlan);
 
       await db.transaction(async (tx) => {
@@ -278,7 +280,7 @@ export const learningRouter = createRouter({
         .where(eq(learningOutline.planId, input.planId))
         .orderBy(learningOutline.dayNumber);
 
-      const genre = resolveGenre(plans[0].learningType, plans[0].genre);
+      const genre = resolveSubtype(plans[0].learningType, plans[0].genre);
       return {
         outline,
         learningType: (plans[0].learningType || "abstract_logic") as string,

@@ -9,8 +9,8 @@ import {
   type PromptTemplate,
 } from "@db/schema";
 import { allocatePhases, formatBookParts, formatPhaseRoadmap, formatPhaseOutlineGuide, getPhaseForDay } from "@shared/outlinePhases";
-import { formatBookSpine, formatOrderOptions, type BookPlan } from "@shared/bookPlan";
-import { bookPlanTypeKey, genreTypeKey, type Genre } from "@shared/genres";
+import { formatBookSpine, formatOrderOptions, type BookPlan, type PlanKind } from "@shared/bookPlan";
+import { subtypePlanTypeKey, subtypeTypeKey } from "@shared/subtypes";
 import type { LearningType } from "@shared/typeEngine";
 import { getDb } from "../queries/connection";
 
@@ -19,8 +19,8 @@ export type PromptPurpose = "detect" | "assessment" | "outline" | "content" | "q
 export interface AssembleContext {
   dayNumber?: number;
   phaseOrder?: number;
-  /** 网络关联型的子类；对应模板不存在时回退到该类型的通用模板 */
-  genre?: Genre | null;
+  /** 网络关联型或操作逻辑型的子类；对应模板不存在时回退到该类型的通用模板 */
+  genre?: PlanKind | null;
   /** 已确定的全书结构；大纲和正文按它分部 */
   bookPlan?: BookPlan | null;
   /** 取全书规划模板；不存在时返回 null，不回退到大纲模板 */
@@ -179,10 +179,10 @@ export function invalidatePromptCache(typeKey?: string, purpose?: PromptPurpose)
 
 /** 每类最多带这么多本，避免 prompt 过长 */
 const MAX_BOOKS_IN_PROMPT = 6;
-const bookVarsCache = new Map<Genre, { vars: PromptVars; expires: number }>();
+const bookVarsCache = new Map<PlanKind, { vars: PromptVars; expires: number }>();
 
 /** 该子类启用中的书籍框架：structure 给大纲用，craft 给正文用；不带书名，避免模型照搬 */
-async function loadBookVars(genre: Genre): Promise<PromptVars> {
+async function loadBookVars(genre: PlanKind): Promise<PromptVars> {
   const cached = bookVarsCache.get(genre);
   if (cached && cached.expires > Date.now()) return cached.vars;
 
@@ -291,7 +291,7 @@ export async function assemblePrompt(
   vars: PromptVars = {},
   ctx: AssembleContext = {},
 ): Promise<AssembledPrompt | null> {
-  const genreKey = ctx.genre && (ctx.planningBook ? bookPlanTypeKey(ctx.genre) : genreTypeKey(ctx.genre));
+  const genreKey = ctx.genre && (ctx.planningBook ? subtypePlanTypeKey(ctx.genre) : subtypeTypeKey(ctx.genre));
   const genreBundle = genreKey ? await getRawBundle(genreKey, purpose) : null;
   const rawBundle = genreBundle ?? (ctx.planningBook ? null : await getRawBundle(typeKey, purpose));
   if (!rawBundle) return null;

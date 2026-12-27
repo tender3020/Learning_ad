@@ -1,4 +1,8 @@
 import type { Genre } from "./genres";
+import type { Track } from "./tracks";
+
+/** 计划的子类：网络关联型的书籍类别，或操作逻辑型的课程类别 */
+export type PlanKind = Genre | Track;
 
 /**
  * 全书结构：先于章节确定，保证大纲有主线、不漏关键内容。
@@ -244,29 +248,168 @@ export const BOOK_ORDERS: Record<Genre, [BookOrder, ...BookOrder[]]> = {
   ],
 };
 
-export function getBookOrder(genre: Genre, key: string | undefined): BookOrder | null {
-  return BOOK_ORDERS[genre].find((order) => order.key === key) ?? null;
+/**
+ * 操作逻辑型各子类的推进方式。这类课的递进靠「依赖」：后面用到的东西前面必须已经做过，
+ * 每天结束时都有一个能运行、能检查的成果。
+ */
+export const TRACK_ORDERS: Record<Track, [BookOrder, ...BookOrder[]]> = {
+  language: [
+    {
+      key: "basics", name: "按语法的依赖推进",
+      when: "从零学一门语言，如「Python 入门」「零基础学 JavaScript」",
+      spine: "按依赖顺序：先能运行，再数据、判断、循环，然后函数、数据结构、文件与库；在能力上一个台阶的地方分阶段",
+      link: "今天用到的语法，前面几天都已经练过",
+      anchor: "今天结束时能写出的程序，如「能判断闰年的小程序」",
+      cover: "环境与运行、变量与类型、输入输出、条件、循环、函数、常用数据结构、文件读写、错误处理、常用库、一个综合小程序",
+    },
+    {
+      key: "projects", name: "按一个个小作品推进",
+      when: "有一点基础，或更想边做边学，如「用 Python 做小游戏」「JavaScript 做网页效果」",
+      spine: "一个阶段做一个小作品，作品由小到大；每个作品需要的新语法在用到的那天讲",
+      link: "今天接着昨天的作品往下做，或用昨天学会的东西开始新作品",
+      anchor: "作品和做到哪一步，如「猜数字游戏·判断大小」",
+      cover: "每个作品用到的核心语法、作品从空文件到能运行的全过程、常见错误、最后一个综合作品",
+    },
+    {
+      key: "gaps", name: "按补齐短板推进",
+      when: "已经会写一些代码，想系统补齐，如「Python 进阶」「我总是写不好函数」",
+      spine: "先找出容易出错或没掌握的地方，按依赖关系从基础的短板补起，最后用一个综合任务检验",
+      link: "今天补的短板，是昨天那个问题背后更深一层的原因",
+      anchor: "要补的短板，如「可变对象作为默认参数」",
+      cover: "常见误区、背后的运行机制、正确写法与适用场合、与相近写法的区别、综合检验",
+    },
+  ],
+  project: [
+    {
+      key: "features", name: "按功能逐步推进",
+      when: "做出一个具体的程序或应用，如「用 Python 写一个记账程序」「做一个博客网站」",
+      spine: "先做出最小可运行版本，再一个功能一个功能地加，最后处理错误、整理和交付；一个阶段一组相关功能",
+      link: "今天在昨天能运行的版本上加一个功能或改进一处",
+      anchor: "项目做到哪一步，如「记账程序·能保存到文件」",
+      cover: "项目结构、核心数据、每个主要功能、数据保存、出错处理、测试、整理与交付",
+    },
+    {
+      key: "layers", name: "按层次推进",
+      when: "有多个组成部分的项目，如「前后端分离的网站」「一个爬虫加数据库」",
+      spine: "按数据、核心逻辑、接口或界面、集成的顺序，每层先做最简单的版本再补全",
+      link: "今天这一层用到昨天做好的那一层",
+      anchor: "所在的层次和做到哪一步，如「数据层·建表与写入」",
+      cover: "每一层的职责、层与层怎样连接、每层的最小版本、集成起来运行、出错处理、部署",
+    },
+    {
+      key: "rebuild", name: "按重做与改进推进",
+      when: "已经有一个能用的版本或跟着教程做过，想真正弄懂并改进，如「重构我的爬虫」",
+      spine: "先让现有版本跑起来并看懂，再逐处找出问题、改进、验证，最后加上新功能",
+      link: "今天改进的地方，是昨天发现的问题",
+      anchor: "改进的部分，如「把重复的请求代码收成函数」",
+      cover: "现有版本的结构和问题、每处改进的理由和验证、新增功能、改进前后的对比",
+    },
+  ],
+  data: [
+    {
+      key: "pipeline", name: "按数据处理的流程推进",
+      when: "学会一套数据处理工具，如「SQL 入门」「pandas 数据分析」「Excel 数据处理」",
+      spine: "按拿到数据、看懂、清洗、整理、计算、呈现的顺序；同一份示例数据从头用到尾",
+      link: "今天处理的是昨天处理后的数据",
+      anchor: "数据走到哪一步，如「订单表·日期已统一」",
+      cover: "导入与查看、常见的脏数据及清洗、筛选与排序、分组汇总、多表合并、图表、结果核对、写成可重复运行的步骤",
+    },
+    {
+      key: "questions", name: "按要回答的问题推进",
+      when: "用数据回答具体问题，如「分析我店里的销售数据」「用 SQL 分析用户行为」",
+      spine: "一个阶段回答一个问题，问题由浅入深；每个问题需要的新方法在用到时讲",
+      link: "今天的问题建立在昨天得出的结论上，或用昨天的方法处理更难的问题",
+      anchor: "要回答的问题和用到的方法，如「哪类客户最容易流失·分组」",
+      cover: "每个问题的处理过程、结论和可信度检查、用到的方法、最后把分析写成报告或可重复的步骤",
+    },
+    {
+      key: "tools", name: "按工具的能力推进",
+      when: "系统掌握一个工具的功能，如「Excel 函数大全式学习」「SQL 进阶」",
+      spine: "按工具能力由基础到综合：常用操作、进阶功能、组合使用、性能与规范；每一步都落在真实数据上",
+      link: "今天的功能要用到前面学过的功能",
+      anchor: "功能和使用场景，如「窗口函数·按月排名」",
+      cover: "核心功能、每个功能的适用场合和常见错误、功能之间的组合、一个综合任务",
+    },
+  ],
+  software: [
+    {
+      key: "tasks", name: "按真实任务推进",
+      when: "学会用软件完成工作中的事，如「Excel 做报表」「Photoshop 修图」「剪映剪视频」",
+      spine: "一个阶段完成一类真实任务，任务由简单到完整；每个任务都产出一个能用的成果",
+      link: "今天的任务用到昨天学会的操作，或接着昨天的成果继续做",
+      anchor: "完成的任务和成果，如「月度报表·已做好透视表」",
+      cover: "基本操作、每类任务的完整步骤、常见错误、效率技巧、最后独立完成一个综合任务并交付",
+    },
+    {
+      key: "product", name: "按一件作品推进",
+      when: "用软件做出一件完整的作品，如「用 Figma 设计一个 App 界面」「做一个宣传海报」",
+      spine: "跟着作品从构思、素材、制作、调整到导出的顺序，每一步都在同一件作品上继续",
+      link: "今天在昨天的作品上继续做下一步",
+      anchor: "作品做到哪一步，如「海报·排版完成」",
+      cover: "作品的目标和要求、素材准备、每个制作步骤、调整与检查、导出与交付",
+    },
+    {
+      key: "features", name: "按功能由浅入深",
+      when: "系统熟悉一款软件，如「全面学会 Notion」「Word 排版」",
+      spine: "按功能由基础到综合，每个功能都用一个小任务练会，最后组合成完整任务",
+      link: "今天的功能建立在前面学过的操作上",
+      anchor: "功能和练习任务，如「样式·统一标题格式」",
+      cover: "界面与基本操作、核心功能、进阶功能、功能组合、规范与交付",
+    },
+  ],
+  command: [
+    {
+      key: "workflow", name: "按日常工作流程推进",
+      when: "学会一个工具的日常使用，如「Git 入门」「Linux 常用命令」「Docker 入门」",
+      spine: "按真实工作的顺序：装好、日常操作、协作或组合、出错恢复；每一步都在同一个练习环境里继续",
+      link: "今天接着昨天留下的环境或仓库继续操作",
+      anchor: "做到哪一步，如「仓库·已创建分支并提交」",
+      cover: "安装与配置、核心概念、日常操作、查看状态与历史、与他人协作或组合使用、常见错误与恢复",
+    },
+    {
+      key: "concepts", name: "按核心概念推进",
+      when: "理解工具背后的原理，如「理解 Git 的工作原理」「搞懂 Docker」",
+      spine: "按概念的依赖顺序，每个概念都用命令验证一遍，看到它在实际中的表现",
+      link: "今天的概念要用昨天的概念才能解释",
+      anchor: "概念和验证它的操作，如「暂存区·对比 diff 的输出」",
+      cover: "核心概念及其关系、每个概念对应的操作和输出、常见误解、用全部概念解释一个真实场景",
+    },
+    {
+      key: "scenarios", name: "按真实场景推进",
+      when: "解决工作中会遇到的问题，如「服务器运维常用操作」「Git 出错了怎么办」",
+      spine: "一个阶段一类场景，从最常遇到的开始；每个场景都走完发现、处理、确认的全过程",
+      link: "今天的场景比昨天复杂，或由昨天的处理引出",
+      anchor: "场景和处理结果，如「合并冲突·已解决并提交」",
+      cover: "每类场景的现象、排查步骤、处理方法、如何确认已恢复、怎样避免再次发生",
+    },
+  ],
+};
+
+const ORDERS: Record<string, BookOrder[] | undefined> = { ...BOOK_ORDERS, ...TRACK_ORDERS };
+
+export function getBookOrder(kind: PlanKind, key: string | undefined): BookOrder | null {
+  return ORDERS[kind]?.find((order) => order.key === key) ?? null;
 }
 
 /** 计划与子类对不上（子类已改选、推进方式不存在）时不使用 */
-export function resolveBookPlan(genre: Genre | null, plan: BookPlan | null | undefined): BookPlan | null {
-  return genre && plan && getBookOrder(genre, plan.order) ? plan : null;
+export function resolveBookPlan(kind: PlanKind | null, plan: BookPlan | null | undefined): BookPlan | null {
+  return kind && plan && getBookOrder(kind, plan.order) ? plan : null;
 }
 
 const describeOrder = (o: BookOrder) =>
   `- 主线：${o.spine}\n- 前后章的关系：${o.link}\n- 每章的位置写法：${o.anchor}`;
 
 /** 供全书规划 prompt 选择推进方式 */
-export function formatOrderOptions(genre: Genre): string {
-  return BOOK_ORDERS[genre]
+export function formatOrderOptions(kind: PlanKind): string {
+  return (ORDERS[kind] ?? [])
     .map((o) => `▸ ${o.key}（${o.name}）：适合${o.when}\n${describeOrder(o)}\n- 通常要讲到：${o.cover}`)
     .join("\n");
 }
 
 /** 供章节大纲 prompt 使用；没有全书规划时列出可选的推进方式，由模型选一种 */
-export function formatBookSpine(genre: Genre, plan: BookPlan | null): string {
-  const order = plan && getBookOrder(genre, plan.order);
-  if (!order) return `先按目标选定一种推进方式，全书只用这一种：\n${formatOrderOptions(genre)}`;
+export function formatBookSpine(kind: PlanKind, plan: BookPlan | null): string {
+  const order = plan && getBookOrder(kind, plan.order);
+  if (!order) return `先按目标选定一种推进方式，全书只用这一种：\n${formatOrderOptions(kind)}`;
   return [
     `推进方式：${order.name}`,
     describeOrder(order),

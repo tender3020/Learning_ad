@@ -4,6 +4,7 @@ import { createPool } from "mysql2/promise";
 import { PHASE_CONTENT_SEEDS, PHASE_COUNT_BY_TYPE } from "./seed-content-phases";
 import { seedBookFrameworks } from "./seed-book-frameworks";
 import { GENRE_PROMPT_COMPONENTS, GENRE_TEMPLATES } from "./seed-genre-prompts";
+import { TRACK_PROMPT_COMPONENTS, TRACK_TEMPLATES } from "./seed-track-prompts";
 import type { ComponentSeed, TemplateSeed } from "./seed-types";
 
 /**
@@ -288,6 +289,15 @@ explanation: 解析
 - literature：读懂作品、作家的创作或文学史，如「读懂红楼梦」
 - none：以上都不合适，如哲学、宗教、生物、医学、心理学；类型和备选都不是 network_assoc 时也写 none
 同时合适时：学完想记住的是人选 person，是作品选 literature，是一件事选 event，是一段时期选 history
+
+【操作逻辑型的子类】类型或备选是 operation_logic 时，再选一个子类，看学习者学完要做出什么：
+- language：学会一门编程语言本身，如「Python 入门」「JavaScript 基础」
+- project：用编程做出一个具体的东西，如「写一个记账小程序」「做一个博客网站」
+- data：处理和分析数据，如「SQL 查询」「pandas 数据分析」「Excel 数据处理」
+- software：学会使用一款软件，如「Excel 做报表」「Photoshop 修图」「剪映剪视频」
+- command：命令行和开发工具，如「Git 入门」「Linux 常用命令」「Docker」
+- none：以上都不合适；类型和备选都不是 network_assoc 或 operation_logic 时也写 none
+同时合适时：目标点名了一个作品或程序选 project，只说学语言选 language；用软件处理数据选 data，学软件本身的操作选 software
 
 【输出格式】只输出一行，不复述规则：
 编号|英文名|把握程度|备选英文名|子类|理由
@@ -639,6 +649,7 @@ export const ALL_COMPONENTS = [
   ...CONTENT_COMPONENTS,
   ...PHASE_CONTENT_COMPONENTS,
   ...GENRE_PROMPT_COMPONENTS,
+  ...TRACK_PROMPT_COMPONENTS,
 ];
 
 // ============================================================================
@@ -739,6 +750,8 @@ export const TEMPLATES: TemplateSeed[] = [
   })),
   // 网络关联型子类的全书规划、大纲与正文模板 × 7
   ...GENRE_TEMPLATES,
+  // 操作逻辑型子类的课程规划、大纲与正文模板 × 5
+  ...TRACK_TEMPLATES,
 ];
 
 // ============================================================================

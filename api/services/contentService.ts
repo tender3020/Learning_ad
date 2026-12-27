@@ -2,7 +2,8 @@ import { createHash } from "crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { learningContents, learningOutline, learningPlans } from "@db/schema";
 import { resolveBookPlan, type BookPlan } from "@shared/bookPlan";
-import { resolveGenre, type Genre } from "@shared/genres";
+import { resolveSubtype } from "@shared/subtypes";
+import type { PlanKind } from "@shared/bookPlan";
 import type { LearningType } from "@shared/typeEngine";
 import { stripIllustrationMarkers, hasIllustrationMarkers } from "@shared/illustrationMarkers";
 import type { getDb } from "../queries/connection";
@@ -45,13 +46,13 @@ export async function ownsPlan(db: Db, userId: number, planId: number): Promise<
 export async function getPlanBook(
   db: Db,
   planId: number,
-): Promise<{ genre: Genre | null; bookPlan: BookPlan | null }> {
+): Promise<{ genre: PlanKind | null; bookPlan: BookPlan | null }> {
   const [plan] = await db
     .select({ learningType: learningPlans.learningType, genre: learningPlans.genre, bookPlan: learningPlans.bookPlan })
     .from(learningPlans)
     .where(eq(learningPlans.id, planId))
     .limit(1);
-  const genre = resolveGenre(plan?.learningType, plan?.genre);
+  const genre = resolveSubtype(plan?.learningType, plan?.genre);
   return { genre, bookPlan: resolveBookPlan(genre, plan?.bookPlan) };
 }
 

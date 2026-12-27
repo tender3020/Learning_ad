@@ -5,7 +5,10 @@ import { trpc } from "@/providers/trpc";
 import { useLearningStore } from "@/stores/useLearningStore";
 import { aiService } from "@/services/aiService";
 import { getBookOrder, type BookPlan } from "@shared/bookPlan";
-import { GENRES, GENRE_KEYS, resolveGenre, type Genre } from "@shared/genres";
+import { GENRES, GENRE_KEYS } from "@shared/genres";
+import { TRACKS, TRACK_KEYS } from "@shared/tracks";
+import { dayUnit, resolveSubtype } from "@shared/subtypes";
+import type { PlanKind } from "@shared/bookPlan";
 import { LEARNING_TYPES, TYPE_LABELS, type LearningType, type TypeDetection } from "@shared/typeEngine";
 import type { OutlineItem } from "@shared/outlineTypes";
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
@@ -94,8 +97,8 @@ export default function Onboarding() {
   // 学习类型检测
   const [detectedType, setDetectedType] = useState<LearningType>("abstract_logic");
   const [detection, setDetection] = useState<TypeDetection | null>(null);
-  // 网络关联型的子类，null 为通用写法
-  const [genre, setGenre] = useState<Genre | null>(null);
+  // 网络关联型或操作逻辑型的子类，null 为通用写法
+  const [genre, setGenre] = useState<PlanKind | null>(null);
 
   // 用于 complete 页面显示
   const finalGoal = selectedGoal || goalInput;
@@ -225,17 +228,18 @@ export default function Onboarding() {
   // ============ Step 4: 根据评估结果生成大纲 ============
   const generateOutline = async (levelToUse: string, failStep: "assessing" | "outline_preview") => {
     setStep("generating_plan");
-    const planGenre = resolveGenre(detectedType, genre);
+    const planGenre = resolveSubtype(detectedType, genre);
+    const course = dayUnit(planGenre) === "天";
     store.setGenerationProgress(
       planGenre ? 20 : 40,
-      planGenre ? "先定全书结构：怎样推进、分几部、必须讲到什么..." : `根据「${LEVEL_NAMES[levelToUse] || "零基础"}」水平生成${TYPE_LABELS[detectedType]?.name || ""}大纲...`,
+      planGenre ? (course ? "先定课程结构：怎样推进、分几个阶段、最后做出什么..." : "先定全书结构：怎样推进、分几部、必须讲到什么...") : `根据「${LEVEL_NAMES[levelToUse] || "零基础"}」水平生成${TYPE_LABELS[detectedType]?.name || ""}大纲...`,
     );
     setPlanError("");
     try {
       let nextPlan: BookPlan | null = null;
       if (planGenre) {
         nextPlan = await aiService.planBook(finalGoal, totalDays, planGenre, levelToUse);
-        store.setGenerationProgress(50, "结构已定，正在安排每一章...");
+        store.setGenerationProgress(50, course ? "结构已定，正在安排每一天..." : "结构已定，正在安排每一章...");
       }
       const outline = await aiService.generateOutline(finalGoal, totalDays, detectedType, levelToUse, planGenre, nextPlan);
       if (outline.length === 0) throw new Error("大纲生成结果为空，请重试");
@@ -253,7 +257,7 @@ export default function Onboarding() {
   const createPlan = async () => {
     const { planId } = await createPlanMut.mutateAsync({
       goal: finalGoal, subject: finalGoal, totalDays,
-      learningType: detectedType, genre: resolveGenre(detectedType, genre),
+      learningType: detectedType, genre: resolveSubtype(detectedType, genre),
     });
     setPendingPlanId(planId);
     // 评估早于计划创建，这里补上关联并同步等级；失败不影响学习
@@ -303,7 +307,7 @@ export default function Onboarding() {
     }
   };
 
-  const planGenre = resolveGenre(detectedType, genre);
+  const planGenre = resolveSubtype(detectedType, genre);
   const bookOrder = planGenre && bookPlan ? getBookOrder(planGenre, bookPlan.order) : null;
 
   const outlinePhaseGroups = pendingOutline.reduce<
@@ -457,7 +461,7 @@ export default function Onboarding() {
               <div role="radiogroup" aria-labelledby="confirm-type-title" className="space-y-1.5 mb-5">
                 {typeOptions.map((type) => (
                   <button key={type} type="button" role="radio" aria-checked={detectedType === type}
-                    onClick={() => setDetectedType(type)}
+                    onClick={() => { setDetectedType(type); setGenre(resolveSubtype(type, detection?.genre)); }}
                     className={`choice-chip w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left ${
                       detectedType === type ? "choice-chip--active" : ""
                     }`}>
@@ -470,23 +474,33 @@ export default function Onboarding() {
                   </button>
                 ))}
               </div>
-              {detectedType === "network_assoc" && (
-                <div className="mb-5">
-                  <h3 id="confirm-genre-title" className="text-sm font-medium text-token-primary mb-1">像哪类书一样写</h3>
-                  <p className="text-xs text-token-secondary mb-3">
-                    {genre ? GENRES[genre].desc : "哲学、生物、医学、心理等，按知识点讲解"}
-                  </p>
-                  <div role="radiogroup" aria-labelledby="confirm-genre-title" className="flex flex-wrap gap-2">
-                    {[...GENRE_KEYS, null].map((key) => (
-                      <button key={key ?? "general"} type="button" role="radio" aria-checked={genre === key}
-                        onClick={() => setGenre(key)}
-                        className={`choice-chip px-3 py-2 rounded-xl text-sm ${genre === key ? "choice-chip--active" : ""}`}>
-                        {key ? GENRES[key].name : "通用"}
-                      </button>
-                    ))}
+              {(detectedType === "network_assoc" || detectedType === "operation_logic") && (() => {
+                const course = detectedType === "operation_logic";
+                const options: Array<{ key: PlanKind | null; name: string }> = course
+                  ? [...TRACK_KEYS.map((key) => ({ key, name: TRACKS[key].name })), { key: null, name: "通用" }]
+                  : [...GENRE_KEYS.map((key) => ({ key, name: GENRES[key].name })), { key: null, name: "通用" }];
+                const picked = resolveSubtype(detectedType, genre);
+                const desc = picked
+                  ? course ? TRACKS[picked as keyof typeof TRACKS].desc : GENRES[picked as keyof typeof GENRES].desc
+                  : course ? "其他动手操作的内容，按通用方式安排" : "哲学、生物、医学、心理等，按知识点讲解";
+                return (
+                  <div className="mb-5">
+                    <h3 id="confirm-genre-title" className="text-sm font-medium text-token-primary mb-1">
+                      {course ? "按哪类课来学" : "像哪类书一样写"}
+                    </h3>
+                    <p className="text-xs text-token-secondary mb-3">{desc}</p>
+                    <div role="radiogroup" aria-labelledby="confirm-genre-title" className="flex flex-wrap gap-2">
+                      {options.map(({ key, name }) => (
+                        <button key={key ?? "general"} type="button" role="radio" aria-checked={picked === key}
+                          onClick={() => setGenre(key)}
+                          className={`choice-chip px-3 py-2 rounded-xl text-sm ${picked === key ? "choice-chip--active" : ""}`}>
+                          {name}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
               <div className="flex gap-3">
                 <button type="button" onClick={() => setStep("input")} className="btn-ghost flex-1 px-4 py-3 rounded-xl text-sm">
                   修改目标
@@ -671,7 +685,7 @@ export default function Onboarding() {
             <div className="text-center mb-4">
               <h2 className="text-xl md:text-2xl font-semibold text-token-primary mb-1">确认你的 {totalDays} 天学习大纲</h2>
               <p className="text-sm text-token-secondary">
-                {bookOrder ? `${bookOrder.name}，每章承接前文` : "按阶段循序渐进"}，确认后开始学习
+                {bookOrder ? `${bookOrder.name}，每${dayUnit(planGenre)}承接前一${dayUnit(planGenre)}` : "按阶段循序渐进"}，确认后开始学习
               </p>
             </div>
             {planError && (
@@ -682,10 +696,10 @@ export default function Onboarding() {
             <div className="flex-1 overflow-y-auto rounded-2xl surface-panel p-3 mb-4 space-y-3">
               {bookPlan && (
                 <div className="px-3 py-3 space-y-1">
-                  <p className="type-caption text-token-secondary">全书要回答的问题</p>
+                  <p className="type-caption text-token-secondary">{dayUnit(planGenre) === "天" ? "课程目标" : "全书要回答的问题"}</p>
                   <p className="text-sm text-token-primary font-medium">{bookPlan.question}</p>
                   {bookPlan.threads.length > 0 && (
-                    <p className="type-caption text-token-secondary">贯穿线索：{bookPlan.threads.join("；")}</p>
+                    <p className="type-caption text-token-secondary">{dayUnit(planGenre) === "天" ? "主线" : "贯穿线索"}：{bookPlan.threads.join("；")}</p>
                   )}
                 </div>
               )}
