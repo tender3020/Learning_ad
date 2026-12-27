@@ -44,4 +44,9 @@ describe("parseOutlineJson", () => {
     expect(parseOutlineJson('[{"d":1},{"d":"x","t":"a"},{"d":3,"t":"b"}]')).toHaveLength(1);
     expect(parseOutlineJson("不是 JSON")).toEqual([]);
   });
+
+  it("操作逻辑型的承接写成第几天", () => {
+    const [, second] = parseOutlineJson('{"o":[{"d":1,"t":"跑起来","p":0,"l":""},{"d":2,"t":"判断","p":1,"l":"会用变量"}]}', "天");
+    expect(second.prerequisites).toBe("第 1 天：会用变量");
+  });
 });

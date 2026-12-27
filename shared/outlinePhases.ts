@@ -1,5 +1,6 @@
-import type { BookPlan } from "./bookPlan";
-import { GENRES, type Genre } from "./genres";
+import type { BookPlan, PlanKind } from "./bookPlan";
+import { GENRES, type GenreDefinition } from "./genres";
+import { TRACKS } from "./tracks";
 import type { LearningType } from "./typeEngine";
 
 export type OutlineDifficulty = "basic" | "intermediate" | "advanced";
@@ -184,7 +185,7 @@ export interface PhaseAllocationOptions {
   skillLevel?: string;
   goal?: string;
   /** 网络关联型的子类；有子类时按全书走向分段 */
-  genre?: Genre | null;
+  genre?: PlanKind | null;
   /** 先行确定的全书结构；有它就按它分部，代替子类的固定分段 */
   bookPlan?: BookPlan | null;
 }
@@ -282,6 +283,10 @@ export function formatPhaseOutlineGuide(phases: AllocatedPhase[]): string {
   return `${header}\n\n${blocks.join("\n\n")}`;
 }
 
+function kindDefinition(kind: PlanKind): GenreDefinition | undefined {
+  return (GENRES as Record<string, GenreDefinition | undefined>)[kind] ?? (TRACKS as Record<string, GenreDefinition>)[kind];
+}
+
 /** 获取某 dayNumber 所属阶段 */
 export function getPhaseForDay(phases: AllocatedPhase[], dayNumber: number): AllocatedPhase | undefined {
   return phases.find((p) => dayNumber >= p.startDay && dayNumber <= p.endDay);
@@ -289,11 +294,12 @@ export function getPhaseForDay(phases: AllocatedPhase[], dayNumber: number): All
 
 export function getPhaseTemplates(
   type: LearningType,
-  genre?: Genre | null,
+  genre?: PlanKind | null,
   bookPlan?: BookPlan | null,
 ): OutlinePhaseTemplate[] {
-  if (genre) {
-    const { titleGuide, titleAvoid } = GENRES[genre];
+  const kind = genre && kindDefinition(genre);
+  if (kind) {
+    const { titleGuide, titleAvoid } = kind;
     const phases = bookPlan
       ? bookPlan.parts.map((part, i, parts) => ({
           name: part.name,
@@ -302,7 +308,7 @@ export function getPhaseTemplates(
           difficulty: partDifficulty(i, parts.length),
           topicHints: part.must,
         }))
-      : GENRES[genre].phases;
+      : kind.phases;
     return phases.map((phase, i) => ({
       ...phase,
       order: i + 1,

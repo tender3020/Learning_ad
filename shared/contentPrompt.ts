@@ -1,5 +1,6 @@
 import { getBookOrder, type BookPlan } from "./bookPlan";
-import type { Genre } from "./genres";
+import type { PlanKind } from "./bookPlan";
+import { dayUnit } from "./subtypes";
 import type { LearningType } from "./typeEngine";
 import type { OutlineItem } from "./outlineTypes";
 import { getPhaseForDay, allocatePhases } from "./outlinePhases";
@@ -29,7 +30,7 @@ export interface DayContentPromptInput {
   chapterTitles?: string[];
   learningType: LearningType;
   /** 网络关联型的子类；有值时按「书的一章」来写 */
-  genre?: Genre | null;
+  genre?: PlanKind | null;
   /** 全书结构；没有时按子类的固定分段 */
   bookPlan?: BookPlan | null;
   skillLevel: string;
@@ -64,26 +65,46 @@ export function buildDayContentPrompt(input: DayContentPromptInput): string {
         `${prevDay.title}。目标：${prevDay.learningObjective || prevDay.goal}。今天在此基础上推进，不重讲。`,
     ],
   ];
+  const course = dayUnit(genre) === "天";
   if (genre) {
     const isLast = dayNumber >= totalDays;
+    const titles = chapterTitles?.map((title, i) => `${i + 1} ${title}`).join("；");
     facts.push(
-      ["全书要回答的问题", bookPlan?.question],
-      ["贯穿全书的线索", bookPlan?.threads.join("；")],
-      ["推进方式", bookPlan ? getBookOrder(genre, bookPlan.order)?.name : undefined],
-      ["今天在主线上的位置", today.anchor],
-      ["今天写哪一段", today.beat],
-      ["今日写法", today.chapterForm],
-      ["昨日写法", prevDay?.chapterForm],
-      ["昨日悬念", prevDay?.hook],
-      ["留给明天的悬念", isLast ? undefined : today.hook],
-      ["全书目录", chapterTitles?.map((title, i) => `${i + 1} ${title}`).join("；")],
-      ["最后一章", isLast ? "今天要把全书讲完，不再留悬念。" : undefined],
+      ...(course
+        ? ([
+            ["课程目标", bookPlan?.question],
+            ["贯穿课程的主线", bookPlan?.threads.join("；")],
+            ["推进方式", bookPlan ? getBookOrder(genre, bookPlan.order)?.name : undefined],
+            ["今天结束时的成果", today.anchor],
+            ["今天做什么", today.beat],
+            ["今日上课方式", today.chapterForm],
+            ["昨日上课方式", prevDay?.chapterForm],
+            ["昨日留下的问题", prevDay?.hook],
+            ["留给明天的问题", isLast ? undefined : today.hook],
+            ["课程目录", titles],
+            ["最后一天", isLast ? "今天要完成课程目标，做出最终成果，不再留下一天。" : undefined],
+          ] as Array<[string, string | undefined]>)
+        : ([
+            ["全书要回答的问题", bookPlan?.question],
+            ["贯穿全书的线索", bookPlan?.threads.join("；")],
+            ["推进方式", bookPlan ? getBookOrder(genre, bookPlan.order)?.name : undefined],
+            ["今天在主线上的位置", today.anchor],
+            ["今天写哪一段", today.beat],
+            ["今日写法", today.chapterForm],
+            ["昨日写法", prevDay?.chapterForm],
+            ["昨日悬念", prevDay?.hook],
+            ["留给明天的悬念", isLast ? undefined : today.hook],
+            ["全书目录", titles],
+            ["最后一章", isLast ? "今天要把全书讲完，不再留悬念。" : undefined],
+          ] as Array<[string, string | undefined]>)),
     );
   }
 
   return `${
-    genre
-      ? `请写第 ${dayNumber} 章（全书共 ${totalDays} 章，每天一章）。`
+    course
+      ? `请写第 ${dayNumber} 天的课（共 ${totalDays} 天）。`
+      : genre
+        ? `请写第 ${dayNumber} 章（全书共 ${totalDays} 章，每天一章）。`
       : `请生成第 ${dayNumber} 天（共 ${totalDays} 天）的学习内容。`
   }
 
@@ -92,7 +113,7 @@ ${facts
   .map(([label, value]) => `【${label}】${value}`)
   .join("\n")}
 
-请用中文输出 Markdown，按 system prompt 规定的${genre ? "写法" : "本阶段内容结构"}、章节格式和准确性要求来写。`;
+请用中文输出 Markdown，按 system prompt 规定的${course ? "上课方式" : genre ? "写法" : "本阶段内容结构"}、章节格式和准确性要求来写。`;
 }
 
 export type { OutlineItem };

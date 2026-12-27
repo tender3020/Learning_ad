@@ -114,3 +114,42 @@ describe("buildDayContentPrompt", () => {
     });
   });
 });
+
+describe("操作逻辑型子类的计划", () => {
+  it("按课程给出目标、成果、承接和上课方式", () => {
+    const prompt = buildDayContentPrompt({
+      planGoal: "Python 入门",
+      dayNumber: 3,
+      totalDays: 7,
+      learningType: "operation_logic",
+      genre: "language",
+      skillLevel: "l1",
+      today: {
+        title: "用循环求和", goal: "", keywords: "", estimatedMinutes: 30, phaseOrder: 2,
+        anchor: "能算出 1 到 100 的和", beat: "写一个循环累加的程序", chapterForm: "跟着做",
+        hook: "怎样只加偶数", prerequisites: "第 2 天：会用 if 判断",
+      },
+      prevDay: { title: "判断闰年", goal: "", chapterForm: "先猜再验", hook: "判断要重复很多次怎么办" },
+      bookPlan: {
+        order: "basics", question: "能独立写出几十行的小程序", threads: ["一个计算器程序"],
+        parts: [
+          { name: "跑起来", goal: "写出第一个程序", days: 2, must: ["变量"] },
+          { name: "基本功", goal: "会用循环", days: 5, must: ["循环"] },
+        ],
+      },
+    });
+    for (const line of [
+      "请写第 3 天的课（共 7 天）",
+      "【当前阶段】基本功",
+      "【承接】第 2 天：会用 if 判断",
+      "【课程目标】能独立写出几十行的小程序",
+      "【推进方式】按语法的依赖推进",
+      "【今天结束时的成果】能算出 1 到 100 的和",
+      "【今日上课方式】跟着做",
+      "【昨日留下的问题】判断要重复很多次怎么办",
+    ]) {
+      expect(prompt).toContain(line);
+    }
+    expect(prompt).not.toContain("全书");
+  });
+});

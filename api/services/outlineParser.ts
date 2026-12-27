@@ -1,7 +1,7 @@
 import type { OutlineItem } from "@shared/outlineTypes";
 
 /** 解析大纲 JSON。输出被 max_tokens 截断时，保留已经完整输出的那些天 */
-export function parseOutlineJson(content: string): OutlineItem[] {
+export function parseOutlineJson(content: string, unit: "章" | "天" = "章"): OutlineItem[] {
   const json = content.trim().replace(/^```(?:json)?\s*/, "").replace(/\s*```\s*$/, "").trim();
   if (!json) return [];
 
@@ -26,7 +26,7 @@ export function parseOutlineJson(content: string): OutlineItem[] {
       phaseName: item.phaseName as string | undefined,
       phaseOrder: item.phaseOrder as number | undefined,
       difficulty: item.difficulty as OutlineItem["difficulty"],
-      prerequisites: formatLink(item) ?? (item.prerequisites as string | undefined),
+      prerequisites: formatLink(item, unit) ?? (item.prerequisites as string | undefined),
       learningObjective: String(item.obj || item.learningObjective || item.goal || ""),
       anchor: optionalText(item.a)?.slice(0, 100),
       chapterForm: optionalText(item.f)?.slice(0, 50),
@@ -37,10 +37,10 @@ export function parseOutlineJson(content: string): OutlineItem[] {
 }
 
 /** 「承接第几章的什么」；指向自己或后面章节的无效 */
-function formatLink(item: Record<string, unknown>): string | undefined {
+function formatLink(item: Record<string, unknown>, unit: string): string | undefined {
   const from = Number(item.p);
   const what = optionalText(item.l);
-  return what && Number.isInteger(from) && from >= 1 && from < Number(item.d) ? `第 ${from} 章：${what}` : undefined;
+  return what && Number.isInteger(from) && from >= 1 && from < Number(item.d) ? `第 ${from} ${unit}：${what}` : undefined;
 }
 
 function optionalText(value: unknown): string | undefined {

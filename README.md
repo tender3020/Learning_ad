@@ -50,6 +50,16 @@
 
 规划失败时改用 `shared/genres.ts` 里的固定分段。哲学、生物、医学等没有子类，使用通用写法。子类在创建计划时识别，用户可以改选。
 
+### 操作逻辑型的 5 个子类
+
+编程语言、项目实战、数据处理、软件操作、命令行与工具（`shared/tracks.ts`）。做法和网络关联型一样，只是按「一门课」规划：
+
+1. **课程规划**：按目标选一种推进方式（`shared/bookPlan.ts` 的 `TRACK_ORDERS`），定下课程目标、贯穿主线、阶段和每阶段必须讲到的内容。例如「Python 入门」按语法依赖，「写一个记账程序」按功能逐步加，「SQL 入门」按数据处理流程。
+2. **排每天的课**：每天写明结束时的成果、承接前面哪一天做出的什么、上课方式、今天做什么、留给明天的问题。今天用到的东西前面必须已经学过。
+3. **正文**：像老师带着做，先动手再讲道理，每一步都能检查，最后有动手练习。
+
+`book_frameworks` 表里也收录了每类 3 份优秀教程或课程的编排方式。规划失败时改用 `shared/tracks.ts` 里的固定分段；选「通用」时仍用原来的写法。
+
 `book_frameworks` 表收录各子类代表书的编排框架：`structure`（全书怎样搭）拼进大纲 prompt，`craft`（一章怎样写）拼进正文 prompt，每类最多取 6 本。加一本书只需插入一行，60 秒内生效；把 `is_active` 改成 `false` 可以停用。
 
 ```sql
@@ -119,6 +129,8 @@ flowchart LR
 | `shared/typeEngine.ts` | 7 类学习类型定义、类型判定结果解析、配图 prompt |
 | `db/seed-prompts.ts` / `db/seed-content-phases.ts` | 判定、评估、大纲、正文的 prompt 源文件，用 `npx tsx db/seed-prompts.ts` 写入数据库 |
 | `shared/bookPlan.ts` | 网络关联型子类的推进方式、全书结构和年份顺序检查 |
+| `shared/tracks.ts` / `shared/subtypes.ts` | 操作逻辑型子类的固定分段和上课方式；两类子类的统一入口 |
+| `db/seed-track-prompts.ts` | 操作逻辑型子类的课程规划、大纲和正文 prompt |
 | `shared/genres.ts` | 网络关联型子类的固定分段（规划失败时用）和章节写法 |
 | `db/seed-genre-prompts.ts` / `db/seed-book-frameworks.ts` | 子类的全书规划、大纲、正文 prompt 和书籍框架，由 `db/seed-prompts.ts` 一并写入 |
 | `shared/markdownSections.ts` | Markdown H2 章节切分（前后端共用） |
@@ -129,7 +141,7 @@ flowchart LR
 ### 核心表
 
 - `users` / `verification_codes` — 手机号登录与验证码
-- `learning_plans` — 学习计划（含 `learningType`、子类 `genre`、全书结构 `bookPlan`、`currentDay`、状态）
+- `learning_plans` — 学习计划（含 `learningType`、子类 `genre`（两类共用）、全书或课程结构 `bookPlan`、`currentDay`、状态）
 - `learning_outline` — 每日大纲（标题、目标、关键词；带子类的计划另有主线位置、承接、写法、内容范围、悬念）
 - `learning_contents` — 每日 Markdown 内容
 

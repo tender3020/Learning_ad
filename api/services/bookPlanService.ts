@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { BOOK_ORDERS, resolveBookPlan, type BookPlan } from "@shared/bookPlan";
-import { bookPlanTypeKey, type Genre } from "@shared/genres";
+import { resolveBookPlan, type BookPlan, type PlanKind } from "@shared/bookPlan";
+import { subtypeOrders } from "@shared/subtypes";
+import { subtypePlanTypeKey } from "@shared/subtypes";
+import { TRACKS } from "@shared/tracks";
 import type { OutlineItem } from "@shared/outlineTypes";
 import { distributeDays, type AllocatedPhase } from "@shared/outlinePhases";
 import { chatCompletion } from "../lib/deepseek";
@@ -30,7 +32,7 @@ const texts = (value: unknown, max: number, count: number) =>
   (Array.isArray(value) ? value : []).map((v) => text(v, max)).filter(Boolean).slice(0, count);
 
 /** 解析全书规划，并把各部天数调整到合计 totalDays；结构不可用时返回 null */
-export function parseBookPlan(content: string, genre: Genre, totalDays: number): BookPlan | null {
+export function parseBookPlan(content: string, genre: PlanKind, totalDays: number): BookPlan | null {
   let raw: Record<string, unknown>;
   try {
     raw = JSON.parse(content.trim().replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, ""));
@@ -94,12 +96,16 @@ export function splitChapters(phases: AllocatedPhase[], size: number): ChapterBa
 export async function planBook(
   goal: string,
   totalDays: number,
-  genre: Genre,
+  genre: PlanKind,
   skillLevel: string,
   userId?: number,
 ): Promise<BookPlan | null> {
   const vars = { goal, totalDays, skillLevel };
-  const assembled = await assemblePrompt("network_assoc", "outline", vars, { genre, planningBook: true });
+  const track = genre in TRACKS;
+  const assembled = await assemblePrompt(track ? "operation_logic" : "network_assoc", "outline", vars, {
+    genre,
+    planningBook: true,
+  });
   if (!assembled) return null;
 
   for (let retryCount = 0; retryCount < 2; retryCount++) {
@@ -111,7 +117,9 @@ export async function planBook(
         {
           messages: [
             { role: "system", content: assembled.system },
-            { role: "user", content: `为「${goal}」定一本 ${totalDays} 章的书的结构，只返回 JSON。` },
+            { role: "user", content: track
+              ? `为「${goal}」定一门 ${totalDays} 天的课的结构，只返回 JSON。`
+              : `为「${goal}」定一本 ${totalDays} 章的书的结构，只返回 JSON。`, },
           ],
           temperature: assembled.temperature,
           max_tokens: assembled.maxTokens,
@@ -128,11 +136,11 @@ export async function planBook(
 
     const plan = content ? parseBookPlan(content, genre, totalDays) : null;
     void logAIGeneration({
-      userId, taskType: "outline", typeKey: bookPlanTypeKey(genre),
+      userId, taskType: "outline", typeKey: subtypePlanTypeKey(genre),
       status: plan ? "success" : "failed",
       templateId: assembled.templateId, templateVersion: assembled.version,
       inputVars: vars, outputRaw: content.slice(0, 8000), parseSuccess: !!plan, retryCount,
-      errorMessage: plan ? undefined : errorMessage || `结构无效（可选推进方式：${BOOK_ORDERS[genre].map((o) => o.key).join("/")}）`,
+      errorMessage: plan ? undefined : errorMessage || `结构无效（可选推进方式：${subtypeOrders(genre).map((o) => o.key).join("/")}）`,
       durationMs: Date.now() - startedAt,
     });
     if (plan) return plan;
@@ -144,7 +152,12 @@ export async function planBook(
  * 分批生成的章节在接缝处互相看不到，这里重写接缝：前一章的悬念，以及后一章承接了什么。
  * days 是接缝后一侧的章号。失败时保留原样。
  */
-export async function stitchChapters(goal: string, outline: OutlineItem[], days: number[]): Promise<OutlineItem[]> {
+export async function stitchChapters(
+  goal: string,
+  outline: OutlineItem[],
+  days: number[],
+  unit: "章" | "天" = "章",
+): Promise<OutlineItem[]> {
   const byDay = new Map(outline.map((item) => [item.dayNumber, item]));
   const pairs = [...new Set(days)]
     .sort((a, b) => a - b)
@@ -154,18 +167,29 @@ export async function stitchChapters(goal: string, outline: OutlineItem[], days:
     });
   if (pairs.length === 0) return outline;
 
-  const describe = (item: OutlineItem) => `第 ${item.dayNumber} 章「${item.title}」：${item.beat || item.goal}`;
+  const describe = (item: OutlineItem, unit: string) =>
+    `第 ${item.dayNumber} ${unit}「${item.title}」：${item.beat || item.goal}`;
   try {
     const response = await chatCompletion(
       {
         messages: [
           {
             role: "system",
-            content: `你在校对「${goal}」这本书的提纲。下面每一对是前后相连的两章，请让它们接得上。只返回 JSON：
+            content:
+              unit === "天"
+                ? `你在校对「${goal}」这门课的大纲。下面每一对是前后相连的两天，请让它们接得上。只返回 JSON：
+{"o":[{"d":后一天的序号,"h":"前一天结尾留下的具体问题或下一步，由后一天接着做，不超过 25 字","l":"后一天用到前一天做出的什么，不超过 25 字"}]}
+只根据给出的内容写，不添加新的功能或知识点。`
+                : `你在校对「${goal}」这本书的提纲。下面每一对是前后相连的两章，请让它们接得上。只返回 JSON：
 {"o":[{"d":后一章的章号,"h":"前一章结尾留下的具体疑问，由后一章接着写，不超过 25 字","l":"后一章承接前一章的什么，不超过 25 字"}]}
 只根据给出的内容写，不添加新的史实。`,
           },
-          { role: "user", content: pairs.map((p) => `${describe(p.prev)}\n${describe(p.next)}`).join("\n\n") },
+          {
+            role: "user",
+            content: pairs
+              .map((p) => `${describe(p.prev, unit)}\n${describe(p.next, unit)}`)
+              .join("\n\n"),
+          },
         ],
         temperature: 0.3,
         max_tokens: 200 + pairs.length * 150,
@@ -183,7 +207,7 @@ export async function stitchChapters(goal: string, outline: OutlineItem[], days:
       const hook = text(fixes.get(day)?.h, 200);
       const link = text(fixes.get(day)?.l, 200);
       if (hook) byDay.set(day - 1, { ...byDay.get(day - 1)!, hook });
-      if (link) byDay.set(day, { ...byDay.get(day)!, prerequisites: `第 ${day - 1} 章：${link}` });
+      if (link) byDay.set(day, { ...byDay.get(day)!, prerequisites: `第 ${day - 1} ${unit}：${link}` });
     }
     return outline.map((item) => byDay.get(item.dayNumber) ?? item);
   } catch {

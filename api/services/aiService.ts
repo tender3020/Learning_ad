@@ -4,8 +4,8 @@ import {
   parseTypeDetection,
   getOutlineTokensPerDay,
 } from "@shared/typeEngine";
-import { findOutOfOrderDays, formatBookSpine, getBookOrder, type BookPlan } from "@shared/bookPlan";
-import { GENRES, genreTypeKey, type Genre } from "@shared/genres";
+import { findOutOfOrderDays, formatBookSpine, getBookOrder, type BookPlan, type PlanKind } from "@shared/bookPlan";
+import { dayUnit, subtypeDefinition, subtypeTypeKey } from "@shared/subtypes";
 import { allocatePhases, type AllocatedPhase } from "@shared/outlinePhases";
 import { validateOutline } from "@shared/outlineValidation";
 import type { OutlineItem } from "@shared/outlineTypes";
@@ -101,7 +101,7 @@ export async function generateOutline(
   skillLevel: string = "l1",
   userId?: number,
   planId?: number,
-  genre: Genre | null = null,
+  genre: PlanKind | null = null,
   bookPlan: BookPlan | null = null,
 ): Promise<OutlineItem[]> {
   const phases = allocatePhases(learningType, totalDays, { skillLevel, goal, genre, bookPlan });
@@ -134,7 +134,7 @@ export async function generateOutline(
     outline = fixed.outline;
     seams.push(...fixed.days.flatMap((day) => [day, day + 1]));
   }
-  outline = await stitchChapters(goal, outline, seams);
+  outline = await stitchChapters(goal, outline, seams, dayUnit(genre));
 
   outline = mergePhaseOutlines(phases, outline, totalDays);
 
@@ -146,7 +146,7 @@ export async function generateOutline(
   return outline.slice(0, totalDays);
 }
 
-type BookContext = { genre: Genre; bookPlan: BookPlan | null };
+type BookContext = { genre: PlanKind; bookPlan: BookPlan | null };
 
 /** 年份倒退的章重写一次；重写后没有更好就保留原样 */
 async function fixChapterOrder(
@@ -186,7 +186,7 @@ async function generateOutlineOnce(
   const startedAt = Date.now();
   const genre = book?.genre ?? null;
   const dayCount = range.to - range.from + 1;
-  const typeKey = genre ? genreTypeKey(genre) : learningType;
+  const typeKey = genre ? subtypeTypeKey(genre) : learningType;
   const assembled = await assemblePrompt(learningType, "outline", { goal, totalDays, skillLevel }, {
     genre,
     bookPlan: book?.bookPlan,
@@ -208,11 +208,7 @@ async function generateOutlineOnce(
             role: "user",
             content:
               assembled.user ||
-              (genre
-                ? dayCount < totalDays
-                  ? `为「${goal}」列出第 ${range.from}-${range.to} 章的提纲（全书 ${totalDays} 章），只输出这 ${dayCount} 章的 JSON。其余章由别人按同一结构同时写：不要写到这个范围之外的内容，第 ${range.from} 章假定前面各章该讲的内容已经讲过。${range.must.length > 0 ? `这几章在它所属的部分里负责讲：${range.must.join("、")}；这一部分的其余内容由别人写。` : ""}`
-                  : `为「${goal}」列出 ${totalDays} 章的提纲，一次输出全部 ${totalDays} 章 JSON。`
-                : "") ||
+              (genre ? outlineRequest(goal, totalDays, range, dayCount, dayUnit(genre)) : "") ||
               `为「${goal}」生成 ${totalDays} 天紧凑大纲。
 
 请先通读 system 中的「分阶段大纲规划」，按每个阶段综合评估并分配该阶段内每天的主题，再一次输出全部 ${totalDays} 天 JSON。
@@ -248,7 +244,7 @@ async function generateOutlineOnce(
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
   const rawContent = data.choices?.[0]?.message?.content || "";
-  const parsed = parseOutlineJson(rawContent);
+  const parsed = parseOutlineJson(rawContent, dayUnit(genre));
   const result = parsed
     .filter((item) => item.dayNumber >= range.from && item.dayNumber <= range.to)
     .map((item) => {
@@ -270,6 +266,14 @@ async function generateOutlineOnce(
   });
 
   return result;
+}
+
+/** 子类大纲的 user 消息；分批时告诉模型这一批在整体中的位置 */
+function outlineRequest(goal: string, totalDays: number, range: ChapterBatch, dayCount: number, unit: "章" | "天"): string {
+  const [whole, step] = unit === "天" ? ["课程", "接着前面的成果往下做"] : ["全书", "假定前面各章该讲的内容已经讲过"];
+  if (dayCount === totalDays) return `为「${goal}」列出 ${totalDays} ${unit}的提纲，一次输出全部 ${totalDays} ${unit} JSON。`;
+  const own = range.must.length > 0 ? `这几${unit}在它所属的部分里负责讲：${range.must.join("、")}；这一部分的其余内容由别人写。` : "";
+  return `为「${goal}」列出第 ${range.from}-${range.to} ${unit}的提纲（${whole} ${totalDays} ${unit}），只输出这 ${dayCount} ${unit}的 JSON。其余由别人按同一结构同时写：不要写到这个范围之外的内容，第 ${range.from} ${unit}${step}。${own}`;
 }
 
 function abortAfter(ms: number): AbortSignal | undefined {
@@ -328,7 +332,7 @@ async function requestOutlineDays(
   const genre = book?.genre ?? null;
   const missingByPhase = missing.map((day) => {
     const phase = phases.find((p) => day >= p.startDay && day <= p.endDay);
-    if (genre && phase) return `第 ${day} 章→「${phase.name}」（${phase.goal}；这一部分要讲到：${phase.topicHints.join("、")}）`;
+    if (genre && phase) return `第 ${day} ${dayUnit(genre)}→「${phase.name}」（${phase.goal}；这一部分要讲到：${phase.topicHints.join("、")}）`;
     return phase ? `第${day}天→阶段「${phase.name}」（${phase.outlineTitleGuide}；禁止：${phase.outlineAvoid}）` : `第${day}天`;
   });
 
@@ -341,12 +345,19 @@ async function requestOutlineDays(
       return `D${item.dayNumber}:${item.title}${detail ? `（${detail}）` : ""}`;
     })
     .join("；");
-  const shape = genre
-    ? `{"o":[{"d":1,"t":"章名","obj":"读完能说清什么","k":"关键词","a":"在主线上的位置","p":承接第几章,"l":"承接那一章的什么","f":"写法","b":"写哪一段：时间、地点、谁、什么难题","h":"留给下一章的问题"}]}
+  const unit = dayUnit(genre);
+  const forms = genre ? subtypeDefinition(genre).forms.map((f) => f.name).join("、") : "";
+  const shape = !genre
+    ? `{"o":[{"d":1,"t":"主题","obj":"目标","k":"关键词"}]}`
+    : unit === "天"
+      ? `{"o":[{"d":1,"t":"标题","obj":"做完能做出什么","k":"关键词","a":"今天结束时的成果","p":承接第几天,"l":"用到那一天做出的什么","f":"上课方式","b":"今天做什么、用什么材料","h":"留给下一天的问题或下一步"}]}
+全部计划是一门 ${totalDays} 天的课。缺的天要接在前一天之后、后一天之前：用到前一天做出的成果，不重复前面的内容，也不抢后面的任务；最后一天完成课程目标、h 为空字符串。
+${formatBookSpine(book!.genre, book!.bookPlan)}
+f 从这些上课方式中选，相邻两天不同：${forms}`
+      : `{"o":[{"d":1,"t":"章名","obj":"读完能说清什么","k":"关键词","a":"在主线上的位置","p":承接第几章,"l":"承接那一章的什么","f":"写法","b":"写哪一段：时间、地点、谁、什么难题","h":"留给下一章的问题"}]}
 全部计划是一本 ${totalDays} 章的书。缺的章要接在前一章之后、后一章之前：从前一章的悬念写起，位置不倒退，也不抢后面章节的内容；最后一章把全书讲完、h 为空字符串。
 ${formatBookSpine(book!.genre, book!.bookPlan)}
-f 从这些写法中选，相邻两章不同：${GENRES[genre].forms.map((f) => f.name).join("、")}`
-    : `{"o":[{"d":1,"t":"主题","obj":"目标","k":"关键词"}]}`;
+f 从这些写法中选，相邻两章不同：${forms}`;
 
   let response: Response;
   try {
@@ -379,7 +390,7 @@ ${missingByPhase.join("\n")}`,
     choices?: Array<{ message?: { content?: string } }>;
   };
   const wanted = new Set(missing);
-  return parseOutlineJson(data.choices?.[0]?.message?.content || "")
+  return parseOutlineJson(data.choices?.[0]?.message?.content || "", dayUnit(genre))
     .filter((item) => wanted.has(item.dayNumber))
     .map((item) => {
       const phase = phases.find((p) => item.dayNumber >= p.startDay && item.dayNumber <= p.endDay);
@@ -670,7 +681,7 @@ export type StreamContentMeta = {
   phaseOrder?: number;
   totalDays?: number;
   phaseName?: string;
-  genre?: Genre | null;
+  genre?: PlanKind | null;
   bookPlan?: BookPlan | null;
   signal?: AbortSignal;
 };
