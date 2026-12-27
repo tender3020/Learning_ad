@@ -5,10 +5,7 @@ import { trpc } from "@/providers/trpc";
 import { useLearningStore } from "@/stores/useLearningStore";
 import { aiService } from "@/services/aiService";
 import { getBookOrder, type BookPlan } from "@shared/bookPlan";
-import { GENRES, GENRE_KEYS } from "@shared/genres";
-import { TRACKS, TRACK_KEYS } from "@shared/tracks";
-import { FIELDS, FIELD_KEYS } from "@shared/fields";
-import { dayUnit, planVoice, resolveSubtype } from "@shared/subtypes";
+import { dayUnit, planVoice, resolveSubtype, subtypeChoices, subtypeDefinition } from "@shared/subtypes";
 import type { PlanKind } from "@shared/bookPlan";
 import { LEARNING_TYPES, TYPE_LABELS, type LearningType, type TypeDetection } from "@shared/typeEngine";
 import type { OutlineItem } from "@shared/outlineTypes";
@@ -481,30 +478,25 @@ export default function Onboarding() {
                   </button>
                 ))}
               </div>
-              {(detectedType === "network_assoc" || detectedType === "operation_logic" || detectedType === "abstract_logic") && (() => {
-                const theory = detectedType === "abstract_logic";
-                const course = detectedType === "operation_logic";
-                const options: Array<{ key: PlanKind | null; name: string }> = theory
-                  ? [...FIELD_KEYS.map((key) => ({ key, name: FIELDS[key].name })), { key: null, name: "通用" }]
-                  : course
-                    ? [...TRACK_KEYS.map((key) => ({ key, name: TRACKS[key].name })), { key: null, name: "通用" }]
-                    : [...GENRE_KEYS.map((key) => ({ key, name: GENRES[key].name })), { key: null, name: "通用" }];
+              {subtypeChoices(detectedType).length > 0 && (() => {
+                const choices = subtypeChoices(detectedType);
+                const options: Array<{ key: PlanKind | null; name: string }> = [
+                  ...choices.map(({ key, name }) => ({ key, name })),
+                  { key: null, name: "通用" },
+                ];
                 const picked = resolveSubtype(detectedType, genre);
+                const voice = planVoice(picked) ?? (detectedType === "abstract_logic" ? "theory" : detectedType === "operation_logic" ? "course" : "book");
                 const desc = picked
-                  ? theory
-                    ? FIELDS[picked as keyof typeof FIELDS].desc
-                    : course
-                      ? TRACKS[picked as keyof typeof TRACKS].desc
-                      : GENRES[picked as keyof typeof GENRES].desc
-                  : theory
+                  ? subtypeDefinition(picked).desc
+                  : voice === "theory"
                     ? "其他需要推导的内容，按通用方式安排"
-                    : course
+                    : voice === "course"
                       ? "其他动手操作的内容，按通用方式安排"
                       : "哲学、生物、医学、心理等，按知识点讲解";
                 return (
                   <div className="mb-5">
                     <h3 id="confirm-genre-title" className="text-sm font-medium text-token-primary mb-1">
-                      {theory || course ? "按哪类课来学" : "像哪类书一样写"}
+                      {voice === "book" ? "像哪类书一样写" : "按哪类课来学"}
                     </h3>
                     <p className="text-xs text-token-secondary mb-3">{desc}</p>
                     <div role="radiogroup" aria-labelledby="confirm-genre-title" className="flex flex-wrap gap-2">

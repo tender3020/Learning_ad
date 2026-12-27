@@ -1,7 +1,5 @@
 import type { BookPlan, PlanKind } from "./bookPlan";
-import { FIELDS } from "./fields";
-import { GENRES, type GenreDefinition } from "./genres";
-import { TRACKS } from "./tracks";
+import { subtypeDefinition } from "./subtypes";
 import type { LearningType } from "./typeEngine";
 
 export type OutlineDifficulty = "basic" | "intermediate" | "advanced";
@@ -284,14 +282,6 @@ export function formatPhaseOutlineGuide(phases: AllocatedPhase[]): string {
   return `${header}\n\n${blocks.join("\n\n")}`;
 }
 
-function kindDefinition(kind: PlanKind): GenreDefinition | undefined {
-  return (
-    (GENRES as Record<string, GenreDefinition | undefined>)[kind] ??
-    (TRACKS as Record<string, GenreDefinition | undefined>)[kind] ??
-    (FIELDS as Record<string, GenreDefinition | undefined>)[kind]
-  );
-}
-
 /** 获取某 dayNumber 所属阶段 */
 export function getPhaseForDay(phases: AllocatedPhase[], dayNumber: number): AllocatedPhase | undefined {
   return phases.find((p) => dayNumber >= p.startDay && dayNumber <= p.endDay);
@@ -302,7 +292,7 @@ export function getPhaseTemplates(
   genre?: PlanKind | null,
   bookPlan?: BookPlan | null,
 ): OutlinePhaseTemplate[] {
-  const kind = genre && kindDefinition(genre);
+  const kind = genre ? subtypeDefinition(genre) : undefined;
   if (kind) {
     const { titleGuide, titleAvoid } = kind;
     const phases = bookPlan

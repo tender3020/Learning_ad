@@ -126,10 +126,10 @@ describe("操作逻辑型子类的计划", () => {
       skillLevel: "l1",
       today: {
         title: "用循环求和", goal: "", keywords: "", estimatedMinutes: 30, phaseOrder: 2,
-        anchor: "能算出 1 到 100 的和", beat: "写一个循环累加的程序", chapterForm: "跟着做",
+        anchor: "能算出 1 到 100 的和", beat: "写一个循环累加的程序", chapterForm: "最短例子",
         hook: "怎样只加偶数", prerequisites: "第 2 天：会用 if 判断",
       },
-      prevDay: { title: "判断闰年", goal: "", chapterForm: "先猜再验", hook: "判断要重复很多次怎么办" },
+      prevDay: { title: "判断闰年", goal: "", chapterForm: "先猜输出", hook: "判断要重复很多次怎么办" },
       bookPlan: {
         order: "basics", question: "能独立写出几十行的小程序", threads: ["一个计算器程序"],
         parts: [
@@ -145,7 +145,7 @@ describe("操作逻辑型子类的计划", () => {
       "【课程目标】能独立写出几十行的小程序",
       "【推进方式】按语法的依赖推进",
       "【今天结束时的成果】能算出 1 到 100 的和",
-      "【今日上课方式】跟着做",
+      "【今日上课方式】最短例子",
       "【昨日留下的问题】判断要重复很多次怎么办",
     ]) {
       expect(prompt).toContain(line);
@@ -165,7 +165,7 @@ describe("抽象逻辑型子类的计划", () => {
       skillLevel: "l1",
       today: {
         title: "极限的定义", goal: "", keywords: "", estimatedMinutes: 30, phaseOrder: 1,
-        anchor: "能用 ε-δ 写出极限", beat: "从数列逼近走到函数极限", chapterForm: "从例子到定义",
+        anchor: "能用 ε-δ 写出极限", beat: "从数列逼近走到函数极限", chapterForm: "正例和反例",
         hook: "极限存在时函数一定连续吗", prerequisites: "第 2 天：会算数列极限",
       },
       prevDay: { title: "数列的极限", goal: "", chapterForm: "先猜后证", hook: "函数的极限怎样说清楚" },
@@ -184,7 +184,7 @@ describe("抽象逻辑型子类的计划", () => {
       "【学完要能做什么】能独立写出极限和导数的定义并用于简单证明",
       "【推进方式】按概念的依赖推进",
       "【今天结束时能说清或推出什么】能用 ε-δ 写出极限",
-      "【今日讲法】从例子到定义",
+      "【今日讲法】正例和反例",
       "【昨日留下的问题】函数的极限怎样说清楚",
     ]) {
       expect(prompt).toContain(line);
@@ -203,7 +203,7 @@ describe("抽象逻辑型子类的计划", () => {
       skillLevel: "l1",
       today: {
         title: "用列表存成绩", goal: "", keywords: "", estimatedMinutes: 30, phaseOrder: 1,
-        anchor: "能取出第一个成绩", beat: "把五个成绩存进列表", chapterForm: "跟着做",
+        anchor: "能取出第一个成绩", beat: "把五个成绩存进列表", chapterForm: "最短例子",
         hook: "怎样按位置取成绩",
       },
       prevDay: { title: "用循环做事", goal: "", hook: "怎样存很多个数" },
