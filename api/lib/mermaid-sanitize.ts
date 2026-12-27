@@ -10,7 +10,7 @@ export function stripMermaidFences(raw: string): string {
 export function isValidMermaidSyntax(code: string): boolean {
   const trimmed = code.trim();
   if (!trimmed) return false;
-  return /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|mindmap|timeline|gitGraph)/m.test(
+  return /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|mindmap|timeline|gitGraph|xychart-beta|xychart)\b/m.test(
     trimmed,
   );
 }

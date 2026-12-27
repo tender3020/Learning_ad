@@ -55,7 +55,7 @@ export const learningPlans = mysqlTable("learning_plans", {
   totalDays: int("total_days").notNull().default(30),
   status: mysqlEnum("status", ["active", "completed", "paused"]).default("active").notNull(),
   learningType: varchar("learning_type", { length: 30 }).default("abstract_logic").notNull(),
-  /** 网络关联型的子类（见 shared/genres.ts）；空值按通用写法生成 */
+  /** 子类（见 shared/genres.ts、shared/tracks.ts、shared/fields.ts）；空值按通用写法生成 */
   genre: varchar("genre", { length: 30 }),
   /** 全书结构（见 shared/bookPlan.ts），与大纲一起保存 */
   bookPlan: json("book_plan").$type<BookPlan>(),

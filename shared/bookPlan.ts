@@ -1,8 +1,9 @@
+import type { Field } from "./fields";
 import type { Genre } from "./genres";
 import type { Track } from "./tracks";
 
-/** 计划的子类：网络关联型的书籍类别，或操作逻辑型的课程类别 */
-export type PlanKind = Genre | Track;
+/** 计划的子类：网络关联型的书籍类别、操作逻辑型的课程类别，或抽象逻辑型的学科 */
+export type PlanKind = Genre | Track | Field;
 
 /**
  * 全书结构：先于章节确定，保证大纲有主线、不漏关键内容。
@@ -385,7 +386,118 @@ export const TRACK_ORDERS: Record<Track, [BookOrder, ...BookOrder[]]> = {
   ],
 };
 
-const ORDERS: Record<string, BookOrder[] | undefined> = { ...BOOK_ORDERS, ...TRACK_ORDERS };
+/**
+ * 抽象逻辑型各子类的推进方式。这类课的递进靠「依赖」：后面用到的定义、定理和方法，前面必须已经讲过。
+ * 每天结束时都有一个能说清、能推导或能算出的结果。
+ */
+export const FIELD_ORDERS: Record<Field, [BookOrder, ...BookOrder[]]> = {
+  math: [
+    {
+      key: "concepts", name: "按概念的依赖推进",
+      when: "从零学一门数学，如「微积分入门」「线性代数基础」",
+      spine: "按依赖顺序：先定义和直观，再性质，再定理与证明，最后综合运用；在需要新工具的地方分阶段",
+      link: "今天用到的定义和结论，前面几天都已经讲过",
+      anchor: "今天结束时能说清或推出的东西，如「能用 ε-δ 写出极限的定义」",
+      cover: "核心定义、基本性质、主要定理及其条件、常用证明方法、典型反例、一个综合问题",
+    },
+    {
+      key: "problems", name: "按要解决的问题推进",
+      when: "带着一类问题来学，如「怎样判断级数收敛」「学会用导数求最值」",
+      spine: "一个阶段解决一类问题，问题由标准情形走到变式；每类问题需要的新定理在用到的那天讲",
+      link: "今天的问题建立在昨天得出的结论上，或用昨天的方法处理更难的情形",
+      anchor: "要解决的问题和用到的方法，如「判断交错级数·莱布尼茨判别法」",
+      cover: "每类问题的标准解法、方法成立的条件、常见错误、变式、最后一道综合题",
+    },
+    {
+      key: "theorems", name: "按定理的证明链条推进",
+      when: "重点是理解和写出证明，如「实分析入门」「群论基础」",
+      spine: "先准备证明要用的定义和引理，再按依赖顺序证明核心定理，最后看定理能推出什么",
+      link: "今天的证明要用到昨天已经证过的结论",
+      anchor: "今天要证的命题，如「有界闭区间上的连续函数一致连续」",
+      cover: "证明所需的定义与引理、每个核心定理的完整证明、条件减弱后的反例、定理的直接推论",
+    },
+  ],
+  physics: [
+    {
+      key: "laws", name: "按定律的依赖推进",
+      when: "从零学一块物理理论，如「经典力学入门」「电磁学基础」",
+      spine: "按依赖顺序：先现象和物理量，再基本定律，再由定律推出结论，最后综合；在引入新定律的地方分阶段",
+      link: "今天用到的物理量和定律，前面几天都已经建立",
+      anchor: "今天结束时能解释或算出的东西，如「能由牛顿第二定律写出斜面上的加速度」",
+      cover: "核心物理量与单位、基本定律及适用条件、由定律推出的典型结论、理想化模型的局限、一个综合问题",
+    },
+    {
+      key: "phenomena", name: "按要解释的现象推进",
+      when: "想弄懂一类现象，如「为什么天空是蓝的」「卫星为什么不会掉下来」",
+      spine: "一个阶段解释一类现象，由日常现象走到需要新模型的现象；解释需要的定律在用到时讲",
+      link: "今天的解释用到昨天建立的定律，或指出昨天的模型解释不了的地方",
+      anchor: "要解释的现象和用到的定律，如「自由落体·忽略空气阻力」",
+      cover: "每类现象的观察事实、所用模型、推导或估算、模型失效的情形、一个需要综合判断的现象",
+    },
+    {
+      key: "models", name: "按模型由简到繁推进",
+      when: "已经知道基本定律，想学会建模，如「质点到刚体」「理想气体到真实气体」",
+      spine: "从最简单的理想模型开始，逐步加入被忽略的因素，看结论怎样改变",
+      link: "今天的模型是昨天模型加上一个新因素",
+      anchor: "模型和加入的因素，如「斜面·加入摩擦」",
+      cover: "最简模型及其假设、每个新因素带来的修正、修正后的结论、什么时候必须用更复杂的模型",
+    },
+  ],
+  statistics: [
+    {
+      key: "foundations", name: "按概率的依赖推进",
+      when: "从零学概率统计，如「概率论入门」「统计推断基础」",
+      spine: "按依赖顺序：先随机事件和概率规则，再随机变量与分布，再抽样与推断；在对象改变的地方分阶段",
+      link: "今天用到的概念和公式，前面几天都已经讲过",
+      anchor: "今天结束时能算出或说清的东西，如「能用贝叶斯公式更新概率」",
+      cover: "样本空间与概率规则、条件概率、常见分布、期望与方差、抽样、估计、假设检验、一个综合问题",
+    },
+    {
+      key: "inference", name: "按要回答的问题推进",
+      when: "想用统计回答具体问题，如「这个药有没有效」「怎样判断两组数据有没有差别」",
+      spine: "一个阶段回答一类问题；每类问题需要的新方法在用到的那天讲，并写明方法的前提",
+      link: "今天的问题建立在昨天的结论上，或检查昨天结论依赖的前提",
+      anchor: "要回答的问题和用到的方法，如「两组均值是否不同·t 检验」",
+      cover: "每类问题的提法、适用方法及其前提、计算与解读、前提不成立时会怎样、一个综合问题",
+    },
+    {
+      key: "pitfalls", name: "按常见误用推进",
+      when: "已经会算一些统计量，想避免误用，如「相关不是因果」「p 值到底说明什么」",
+      spine: "先找出容易误用的地方，按依赖关系从基础概念补起，最后用一个完整分析检验",
+      link: "今天纠正的误用，是昨天那个错误背后更深一层的原因",
+      anchor: "要纠正的误用，如「把不显著当成没有差异」",
+      cover: "常见误用、背后的概念、正确做法与前提、与相近说法的区别、综合检验",
+    },
+  ],
+  logic: [
+    {
+      key: "rules", name: "按推理规则的依赖推进",
+      when: "从零学逻辑或离散数学，如「命题逻辑入门」「离散数学基础」",
+      spine: "按依赖顺序：先命题和联结词，再推理规则，再证明方法，最后结构和算法；在对象改变的地方分阶段",
+      link: "今天用到的规则和方法，前面几天都已经讲过",
+      anchor: "今天结束时能判断或写出的东西，如「能把一个命题写成否定形式」",
+      cover: "命题与联结词、等价与蕴含、基本推理规则、常用证明方法、集合与关系、一个综合问题",
+    },
+    {
+      key: "proofs", name: "按证明方法推进",
+      when: "想学会写证明，如「怎样写数学归纳法」「反证法入门」",
+      spine: "一种证明方法一个阶段，由直接证明走到归纳和反证；每种方法先用简单命题练，再用于稍难的命题",
+      link: "今天的证明方法建立在昨天已经会用的规则上",
+      anchor: "今天要掌握的方法和练的命题，如「归纳法·证明前 n 项和公式」",
+      cover: "每种方法的适用场合、完整写法、常见漏洞、与相近方法的区别、一道需要选择方法的综合题",
+    },
+    {
+      key: "algorithms", name: "按算法的正确性推进",
+      when: "想理解算法为什么正确、要运行多久，如「排序算法的正确性」「算法复杂度入门」",
+      spine: "一个阶段分析一类算法，由简单算法走到需要不变量或归纳的算法；需要的证明方法在用到时讲",
+      link: "今天分析的算法用到昨天建立的正确性或复杂度概念",
+      anchor: "算法和要证明的性质，如「二分查找·不会漏掉答案」",
+      cover: "算法的输入输出、正确性论证、复杂度、最坏与平均情形、一个综合比较",
+    },
+  ],
+};
+
+const ORDERS: Record<string, BookOrder[] | undefined> = { ...BOOK_ORDERS, ...TRACK_ORDERS, ...FIELD_ORDERS };
 
 export function getBookOrder(kind: PlanKind, key: string | undefined): BookOrder | null {
   return ORDERS[kind]?.find((order) => order.key === key) ?? null;
@@ -396,25 +508,30 @@ export function resolveBookPlan(kind: PlanKind | null, plan: BookPlan | null | u
   return kind && plan && getBookOrder(kind, plan.order) ? plan : null;
 }
 
-const describeOrder = (o: BookOrder) =>
-  `- 主线：${o.spine}\n- 前后章的关系：${o.link}\n- 每章的位置写法：${o.anchor}`;
+const describeOrder = (o: BookOrder, unit: "章" | "天") =>
+  `- 主线：${o.spine}\n- 前后${unit}的关系：${o.link}\n- 每${unit}的位置写法：${o.anchor}`;
+
+const orderUnit = (kind: PlanKind): "章" | "天" => (kind in BOOK_ORDERS ? "章" : "天");
 
 /** 供全书规划 prompt 选择推进方式 */
 export function formatOrderOptions(kind: PlanKind): string {
+  const unit = orderUnit(kind);
   return (ORDERS[kind] ?? [])
-    .map((o) => `▸ ${o.key}（${o.name}）：适合${o.when}\n${describeOrder(o)}\n- 通常要讲到：${o.cover}`)
+    .map((o) => `▸ ${o.key}（${o.name}）：适合${o.when}\n${describeOrder(o, unit)}\n- 通常要讲到：${o.cover}`)
     .join("\n");
 }
 
 /** 供章节大纲 prompt 使用；没有全书规划时列出可选的推进方式，由模型选一种 */
 export function formatBookSpine(kind: PlanKind, plan: BookPlan | null): string {
   const order = plan && getBookOrder(kind, plan.order);
-  if (!order) return `先按目标选定一种推进方式，全书只用这一种：\n${formatOrderOptions(kind)}`;
+  const unit = orderUnit(kind);
+  const whole = unit === "天" ? "全课程" : "全书";
+  if (!order) return `先按目标选定一种推进方式，${whole}只用这一种：\n${formatOrderOptions(kind)}`;
   return [
     `推进方式：${order.name}`,
-    describeOrder(order),
-    `全书要回答的问题：${plan.question}`,
-    plan.threads.length > 0 ? `贯穿全书的线索（隔几章就要推进一次）：${plan.threads.join("；")}` : "",
+    describeOrder(order, unit),
+    `${whole}要回答的问题：${plan.question}`,
+    plan.threads.length > 0 ? `贯穿${whole}的线索（隔几${unit}就要推进一次）：${plan.threads.join("；")}` : "",
   ]
     .filter(Boolean)
     .join("\n");

@@ -7,7 +7,8 @@ import { aiService } from "@/services/aiService";
 import { getBookOrder, type BookPlan } from "@shared/bookPlan";
 import { GENRES, GENRE_KEYS } from "@shared/genres";
 import { TRACKS, TRACK_KEYS } from "@shared/tracks";
-import { dayUnit, resolveSubtype } from "@shared/subtypes";
+import { FIELDS, FIELD_KEYS } from "@shared/fields";
+import { dayUnit, planVoice, resolveSubtype } from "@shared/subtypes";
 import type { PlanKind } from "@shared/bookPlan";
 import { LEARNING_TYPES, TYPE_LABELS, type LearningType, type TypeDetection } from "@shared/typeEngine";
 import type { OutlineItem } from "@shared/outlineTypes";
@@ -229,17 +230,23 @@ export default function Onboarding() {
   const generateOutline = async (levelToUse: string, failStep: "assessing" | "outline_preview") => {
     setStep("generating_plan");
     const planGenre = resolveSubtype(detectedType, genre);
-    const course = dayUnit(planGenre) === "天";
+    const voice = planVoice(planGenre);
     store.setGenerationProgress(
       planGenre ? 20 : 40,
-      planGenre ? (course ? "先定课程结构：怎样推进、分几个阶段、最后做出什么..." : "先定全书结构：怎样推进、分几部、必须讲到什么...") : `根据「${LEVEL_NAMES[levelToUse] || "零基础"}」水平生成${TYPE_LABELS[detectedType]?.name || ""}大纲...`,
+      planGenre
+        ? voice === "theory"
+          ? "先定课程结构：怎样推进、分几个阶段、最后能推导什么..."
+          : voice === "course"
+            ? "先定课程结构：怎样推进、分几个阶段、最后做出什么..."
+            : "先定全书结构：怎样推进、分几部、必须讲到什么..."
+        : `根据「${LEVEL_NAMES[levelToUse] || "零基础"}」水平生成${TYPE_LABELS[detectedType]?.name || ""}大纲...`,
     );
     setPlanError("");
     try {
       let nextPlan: BookPlan | null = null;
       if (planGenre) {
         nextPlan = await aiService.planBook(finalGoal, totalDays, planGenre, levelToUse);
-        store.setGenerationProgress(50, course ? "结构已定，正在安排每一天..." : "结构已定，正在安排每一章...");
+        store.setGenerationProgress(50, voice === "book" ? "结构已定，正在安排每一章..." : "结构已定，正在安排每一天...");
       }
       const outline = await aiService.generateOutline(finalGoal, totalDays, detectedType, levelToUse, planGenre, nextPlan);
       if (outline.length === 0) throw new Error("大纲生成结果为空，请重试");
@@ -474,19 +481,30 @@ export default function Onboarding() {
                   </button>
                 ))}
               </div>
-              {(detectedType === "network_assoc" || detectedType === "operation_logic") && (() => {
+              {(detectedType === "network_assoc" || detectedType === "operation_logic" || detectedType === "abstract_logic") && (() => {
+                const theory = detectedType === "abstract_logic";
                 const course = detectedType === "operation_logic";
-                const options: Array<{ key: PlanKind | null; name: string }> = course
-                  ? [...TRACK_KEYS.map((key) => ({ key, name: TRACKS[key].name })), { key: null, name: "通用" }]
-                  : [...GENRE_KEYS.map((key) => ({ key, name: GENRES[key].name })), { key: null, name: "通用" }];
+                const options: Array<{ key: PlanKind | null; name: string }> = theory
+                  ? [...FIELD_KEYS.map((key) => ({ key, name: FIELDS[key].name })), { key: null, name: "通用" }]
+                  : course
+                    ? [...TRACK_KEYS.map((key) => ({ key, name: TRACKS[key].name })), { key: null, name: "通用" }]
+                    : [...GENRE_KEYS.map((key) => ({ key, name: GENRES[key].name })), { key: null, name: "通用" }];
                 const picked = resolveSubtype(detectedType, genre);
                 const desc = picked
-                  ? course ? TRACKS[picked as keyof typeof TRACKS].desc : GENRES[picked as keyof typeof GENRES].desc
-                  : course ? "其他动手操作的内容，按通用方式安排" : "哲学、生物、医学、心理等，按知识点讲解";
+                  ? theory
+                    ? FIELDS[picked as keyof typeof FIELDS].desc
+                    : course
+                      ? TRACKS[picked as keyof typeof TRACKS].desc
+                      : GENRES[picked as keyof typeof GENRES].desc
+                  : theory
+                    ? "其他需要推导的内容，按通用方式安排"
+                    : course
+                      ? "其他动手操作的内容，按通用方式安排"
+                      : "哲学、生物、医学、心理等，按知识点讲解";
                 return (
                   <div className="mb-5">
                     <h3 id="confirm-genre-title" className="text-sm font-medium text-token-primary mb-1">
-                      {course ? "按哪类课来学" : "像哪类书一样写"}
+                      {theory || course ? "按哪类课来学" : "像哪类书一样写"}
                     </h3>
                     <p className="text-xs text-token-secondary mb-3">{desc}</p>
                     <div role="radiogroup" aria-labelledby="confirm-genre-title" className="flex flex-wrap gap-2">
@@ -696,7 +714,7 @@ export default function Onboarding() {
             <div className="flex-1 overflow-y-auto rounded-2xl surface-panel p-3 mb-4 space-y-3">
               {bookPlan && (
                 <div className="px-3 py-3 space-y-1">
-                  <p className="type-caption text-token-secondary">{dayUnit(planGenre) === "天" ? "课程目标" : "全书要回答的问题"}</p>
+                  <p className="type-caption text-token-secondary">{planVoice(planGenre) === "theory" ? "学完要能做什么" : dayUnit(planGenre) === "天" ? "课程目标" : "全书要回答的问题"}</p>
                   <p className="text-sm text-token-primary font-medium">{bookPlan.question}</p>
                   {bookPlan.threads.length > 0 && (
                     <p className="type-caption text-token-secondary">{dayUnit(planGenre) === "天" ? "主线" : "贯穿线索"}：{bookPlan.threads.join("；")}</p>

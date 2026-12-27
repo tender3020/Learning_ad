@@ -109,8 +109,14 @@ function parseJsonArray<T>(text: string): T[] {
   }
 }
 
+function wanxiangMarkerPrompt(intent: string, learningType?: LearningType): string {
+  return learningType === "abstract_logic"
+    ? `${intent}，清晰教育示意图，柔和配色，3:2 横向，可以标注必要的符号、坐标轴和短标签，不要水印或 logo`
+    : `${intent}，清晰教育插画，柔和配色，3:2 横向，不要出现任何文字、水印或 logo`;
+}
+
 /** 解析内容生成时预埋的配图意图标记 */
-export function parseIllustrationMarkers(markdown: string): IllustrationPlan[] {
+export function parseIllustrationMarkers(markdown: string, learningType?: LearningType): IllustrationPlan[] {
   const pattern = /<!--\s*illustration:\s*(\{[\s\S]*?\})\s*-->/g;
   const items: IllustrationPlan[] = [];
 
@@ -120,6 +126,7 @@ export function parseIllustrationMarkers(markdown: string): IllustrationPlan[] {
         anchor?: string;
         intent?: string;
         medium?: string;
+        mermaidCode?: string;
       };
       const anchorText = raw.anchor?.trim();
       if (!anchorText) continue;
@@ -129,9 +136,10 @@ export function parseIllustrationMarkers(markdown: string): IllustrationPlan[] {
         anchorText,
         visualMedium: medium,
         uniqueIdentifiers: raw.intent ? [raw.intent] : [],
+        mermaidCode: medium === "mermaid" ? raw.mermaidCode?.trim() || undefined : undefined,
         prompt:
           medium === "wanxiang" && raw.intent
-            ? `${raw.intent}，清晰教育插画，柔和配色，3:2 横向，不要出现任何文字、水印或 logo`
+            ? wanxiangMarkerPrompt(raw.intent, learningType)
             : undefined,
       });
     } catch {
@@ -140,6 +148,73 @@ export function parseIllustrationMarkers(markdown: string): IllustrationPlan[] {
   }
 
   return items.slice(0, 3);
+}
+
+function firstMermaidFence(text: string): string | undefined {
+  return text.match(/```mermaid\s*([\s\S]*?)```/i)?.[1]?.trim();
+}
+
+function sectionForAnchor(markdown: string, anchorText: string): MarkdownSection | undefined {
+  const needle = anchorText.trim();
+  return splitMarkdownByH2(markdown).find(
+    (section) =>
+      section.body.includes(needle) ||
+      (needle.length > 12 && section.body.includes(needle.slice(0, 16))),
+  );
+}
+
+function existingMermaid(section: MarkdownSection | undefined): string | undefined {
+  const existing = section ? firstMermaidFence(section.body) : undefined;
+  return existing && prepareMermaidCode(existing) ? existing : undefined;
+}
+
+function fallbackMermaid(section: MarkdownSection | undefined, title: string): string | undefined {
+  if (!section) return undefined;
+  const terms = [...new Set((section.body.match(/[\u4e00-\u9fffA-Za-z0-9]{2,12}/g) ?? []).filter((term) => term.length >= 2))].slice(0, 4);
+  if (terms.length < 3) return undefined;
+  const [a, b, c, d] = terms;
+  return d
+    ? `flowchart TD\n  A["${a}"] --> B["${b}"]\n  B --> C["${c}"]\n  C --> D["${d}"]`
+    : `flowchart TD\n  A["${title.slice(0, 12)}"] --> B["${a}"]\n  B --> C["${b}"]\n  C --> D["${c}"]`;
+}
+
+/** 标记只写了 mermaid 意图时，从正文已有代码块、场景摘要或章节术语补上图 */
+async function fillMermaidPlans(
+  markdown: string,
+  plans: IllustrationPlan[],
+  learningType: LearningType,
+  dayTitle: string,
+): Promise<IllustrationPlan[]> {
+  const missing = plans.filter((plan) => plan.visualMedium === "mermaid" && !prepareMermaidCode(plan.mermaidCode ?? ""));
+  if (missing.length === 0) return plans;
+
+  const filled = plans.map((plan) => {
+    if (plan.visualMedium !== "mermaid" || prepareMermaidCode(plan.mermaidCode ?? "")) return plan;
+    const section = sectionForAnchor(markdown, plan.anchorText);
+    const code = existingMermaid(section);
+    return code ? { ...plan, mermaidCode: code, sectionTitle: section?.title ?? plan.sectionTitle } : plan;
+  });
+
+  const stillMissing = filled.filter((plan) => plan.visualMedium === "mermaid" && !prepareMermaidCode(plan.mermaidCode ?? ""));
+  if (stillMissing.length === 0) return filled;
+
+  const sections = stillMissing
+    .map((plan) => sectionForAnchor(markdown, plan.anchorText))
+    .filter((section): section is MarkdownSection => !!section);
+  const briefs = sections.length > 0 ? await extractSceneBriefsFromSections(sections, learningType, dayTitle) : [];
+  return filled.map((plan) => {
+    if (plan.visualMedium !== "mermaid" || prepareMermaidCode(plan.mermaidCode ?? "")) return plan;
+    const brief = briefs.find(
+      (item) =>
+        item.visualMedium === "mermaid" &&
+        item.mermaidCode &&
+        (item.anchorText === plan.anchorText || plan.anchorText.includes(item.anchorText.slice(0, 12))),
+    );
+    if (brief?.mermaidCode) return { ...plan, mermaidCode: brief.mermaidCode, sectionTitle: brief.sectionTitle ?? plan.sectionTitle };
+    const section = sectionForAnchor(markdown, plan.anchorText);
+    const code = fallbackMermaid(section, plan.sectionTitle ?? dayTitle);
+    return code ? { ...plan, mermaidCode: code, sectionTitle: section?.title ?? plan.sectionTitle } : plan;
+  });
 }
 
 function normalizeSceneBrief(raw: Record<string, unknown>): SceneBrief | null {
@@ -304,13 +379,14 @@ function buildFallbackFromSections(
     const snippet = section.body.slice(0, 200).replace(/\s+/g, " ");
 
     if (visualMedium === "mermaid") {
-      const nodeA = title.slice(0, 12);
+      const mermaidCode = existingMermaid(section) ?? fallbackMermaid(section, title);
+      if (!mermaidCode) continue;
       briefs.push({
         anchorText,
         sectionTitle: section.title ?? undefined,
         visualMedium: "mermaid",
         uniqueIdentifiers: [title],
-        mermaidCode: `flowchart TD\n  A[${nodeA}] --> B[关键步骤]\n  B --> C[结论]`,
+        mermaidCode,
       });
     } else {
       briefs.push({
@@ -322,7 +398,7 @@ function buildFallbackFromSections(
         action: anchorText,
         uniqueIdentifiers: [title, anchorText.slice(0, 12)],
         style: "清晰教育插画，柔和配色，3:2 横向构图",
-        avoid: ["画面中出现任何文字、水印、logo"],
+        avoid: learningType === "abstract_logic" ? ["水印", "logo"] : ["画面中出现任何文字、水印、logo"],
       });
     }
   }
@@ -335,9 +411,9 @@ export async function extractIllustrationPlans(
   learningType: LearningType,
   dayTitle: string,
 ): Promise<IllustrationPlan[]> {
-  const fromMarkers = parseIllustrationMarkers(markdown);
+  const fromMarkers = parseIllustrationMarkers(markdown, learningType);
   if (fromMarkers.length >= 2) {
-    return applyIllustrationQuotas(learningType, fromMarkers);
+    return applyIllustrationQuotas(learningType, await fillMermaidPlans(markdown, fromMarkers, learningType, dayTitle));
   }
 
   const sections = splitMarkdownByH2(markdown);
@@ -372,7 +448,10 @@ export async function extractIllustrationPlans(
     }
   }
 
-  return applyIllustrationQuotas(learningType, plans.slice(0, 3));
+  return applyIllustrationQuotas(
+    learningType,
+    await fillMermaidPlans(markdown, plans.slice(0, 3), learningType, dayTitle),
+  );
 }
 
 /** @deprecated 兼容旧接口 */
@@ -668,6 +747,8 @@ export async function generateContentIllustrations(params: {
       );
       continue;
     }
+    const section = sectionForAnchor(markdown, plan.anchorText);
+    if (section && firstMermaidFence(section.body)) continue;
     const next = insertMermaidBlockIntoMarkdown(
       markdown,
       plan.anchorText,

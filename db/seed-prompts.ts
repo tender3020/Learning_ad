@@ -5,6 +5,7 @@ import { PHASE_CONTENT_SEEDS, PHASE_COUNT_BY_TYPE } from "./seed-content-phases"
 import { seedBookFrameworks } from "./seed-book-frameworks";
 import { GENRE_PROMPT_COMPONENTS, GENRE_TEMPLATES } from "./seed-genre-prompts";
 import { TRACK_PROMPT_COMPONENTS, TRACK_TEMPLATES } from "./seed-track-prompts";
+import { FIELD_PROMPT_COMPONENTS, FIELD_TEMPLATES } from "./seed-field-prompts";
 import type { ComponentSeed, TemplateSeed } from "./seed-types";
 
 /**
@@ -144,7 +145,8 @@ const COMMON_COMPONENTS: ComponentSeed[] = [
     title: "Mermaid 语法要求",
     content: `【Mermaid 语法要求】
 关系或流程用图比用文字更清楚时，可用 \`\`\`mermaid 代码块画图，全文最多 2 个：
-- 第一行必须是 flowchart TD、graph LR 或 sequenceDiagram
+- 第一行必须是 flowchart TD、graph LR、sequenceDiagram 或 xychart-beta
+- 函数图像和分布用 xychart-beta，写出坐标轴名称和若干关键点
 - 含括号、冒号、斜杠的节点文字必须用双引号包裹，如 A["勾股定理"]
 - 不要使用 HTML 标签`,
   },
@@ -296,8 +298,16 @@ explanation: 解析
 - data：处理和分析数据，如「SQL 查询」「pandas 数据分析」「Excel 数据处理」
 - software：学会使用一款软件，如「Excel 做报表」「Photoshop 修图」「剪映剪视频」
 - command：命令行和开发工具，如「Git 入门」「Linux 常用命令」「Docker」
-- none：以上都不合适；类型和备选都不是 network_assoc 或 operation_logic 时也写 none
+- none：以上都不合适；类型和备选都不是 operation_logic 时也写 none
 同时合适时：目标点名了一个作品或程序选 project，只说学语言选 language；用软件处理数据选 data，学软件本身的操作选 software
+
+【抽象逻辑型的子类】类型或备选是 abstract_logic 时，再选一个子类，看学习者学完要推导和解决什么：
+- math：数学概念、定理和证明，如「微积分入门」「线性代数」「实分析」
+- physics：物理定律、模型和推导，如「经典力学」「电磁学基础」「为什么卫星不会掉下来」
+- statistics：概率、统计推断及其理论依据，如「概率论入门」「假设检验」「贝叶斯定理」
+- logic：逻辑推理、离散结构和算法的正确性，如「命题逻辑」「数学归纳法」「二分查找为什么正确」
+- none：以上都不合适；类型和备选都不是 abstract_logic 时也写 none
+同时合适时：目标是物理定律选 physics，是概率或数据推断选 statistics，是证明方法或算法正确性选 logic，其余数学选 math
 
 【输出格式】只输出一行，不复述规则：
 编号|英文名|把握程度|备选英文名|子类|理由
@@ -650,6 +660,7 @@ export const ALL_COMPONENTS = [
   ...PHASE_CONTENT_COMPONENTS,
   ...GENRE_PROMPT_COMPONENTS,
   ...TRACK_PROMPT_COMPONENTS,
+  ...FIELD_PROMPT_COMPONENTS,
 ];
 
 // ============================================================================
@@ -688,7 +699,7 @@ export const TEMPLATES: TemplateSeed[] = [
     purpose: "detect",
     name: "学习类型判定",
     temperature: 0.2,
-    maxTokens: 160,
+    maxTokens: 200,
     responseFormat: "text",
     items: [
       { componentKey: "detect:main", slot: "system", sort: 1 },
@@ -752,6 +763,8 @@ export const TEMPLATES: TemplateSeed[] = [
   ...GENRE_TEMPLATES,
   // 操作逻辑型子类的课程规划、大纲与正文模板 × 5
   ...TRACK_TEMPLATES,
+  // 抽象逻辑型子类的课程规划、大纲与正文模板 × 4
+  ...FIELD_TEMPLATES,
 ];
 
 // ============================================================================

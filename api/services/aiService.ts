@@ -5,7 +5,7 @@ import {
   getOutlineTokensPerDay,
 } from "@shared/typeEngine";
 import { findOutOfOrderDays, formatBookSpine, getBookOrder, type BookPlan, type PlanKind } from "@shared/bookPlan";
-import { dayUnit, subtypeDefinition, subtypeTypeKey } from "@shared/subtypes";
+import { dayUnit, planVoice, subtypeDefinition, subtypeTypeKey } from "@shared/subtypes";
 import { allocatePhases, type AllocatedPhase } from "@shared/outlinePhases";
 import { validateOutline } from "@shared/outlineValidation";
 import type { OutlineItem } from "@shared/outlineTypes";
@@ -349,6 +349,11 @@ async function requestOutlineDays(
   const forms = genre ? subtypeDefinition(genre).forms.map((f) => f.name).join("、") : "";
   const shape = !genre
     ? `{"o":[{"d":1,"t":"主题","obj":"目标","k":"关键词"}]}`
+    : planVoice(genre) === "theory"
+      ? `{"o":[{"d":1,"t":"标题","obj":"学完能说清或推出什么","k":"关键词","a":"今天结束时能说清或推出什么","p":承接第几天,"l":"用到那一天讲过的什么","f":"讲法","b":"今天讲什么","h":"留给下一天的问题"}]}
+全部计划是一门 ${totalDays} 天的课。缺的天要接在前一天之后、后一天之前：用到前一天已经定义或证明的结论，不重复前面的内容，也不抢后面的任务；最后一天完成课程目标、h 为空字符串。
+${formatBookSpine(book!.genre, book!.bookPlan)}
+f 从这些讲法中选，相邻两天不同：${forms}`
     : unit === "天"
       ? `{"o":[{"d":1,"t":"标题","obj":"做完能做出什么","k":"关键词","a":"今天结束时的成果","p":承接第几天,"l":"用到那一天做出的什么","f":"上课方式","b":"今天做什么、用什么材料","h":"留给下一天的问题或下一步"}]}
 全部计划是一门 ${totalDays} 天的课。缺的天要接在前一天之后、后一天之前：用到前一天做出的成果，不重复前面的内容，也不抢后面的任务；最后一天完成课程目标、h 为空字符串。

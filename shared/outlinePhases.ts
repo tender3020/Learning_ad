@@ -1,4 +1,5 @@
 import type { BookPlan, PlanKind } from "./bookPlan";
+import { FIELDS } from "./fields";
 import { GENRES, type GenreDefinition } from "./genres";
 import { TRACKS } from "./tracks";
 import type { LearningType } from "./typeEngine";
@@ -230,12 +231,12 @@ function partDifficulty(index: number, count: number): OutlineDifficulty {
 }
 
 /** 子类计划的分部说明，供章节大纲 prompt 使用 */
-export function formatBookParts(phases: AllocatedPhase[]): string {
+export function formatBookParts(phases: AllocatedPhase[], unit: "章" | "天" = "章"): string {
   return phases
     .filter((p) => p.dayCount > 0)
     .map(
       (p) =>
-        `第 ${p.order} 部分「${p.name}」（第 ${p.startDay}-${p.endDay} 章）：${p.goal}\n  必须讲到：${p.topicHints.join("、")}`,
+        `第 ${p.order} 部分「${p.name}」（第 ${p.startDay}-${p.endDay} ${unit}）：${p.goal}\n  必须讲到：${p.topicHints.join("、")}`,
     )
     .join("\n");
 }
@@ -284,7 +285,11 @@ export function formatPhaseOutlineGuide(phases: AllocatedPhase[]): string {
 }
 
 function kindDefinition(kind: PlanKind): GenreDefinition | undefined {
-  return (GENRES as Record<string, GenreDefinition | undefined>)[kind] ?? (TRACKS as Record<string, GenreDefinition>)[kind];
+  return (
+    (GENRES as Record<string, GenreDefinition | undefined>)[kind] ??
+    (TRACKS as Record<string, GenreDefinition | undefined>)[kind] ??
+    (FIELDS as Record<string, GenreDefinition | undefined>)[kind]
+  );
 }
 
 /** 获取某 dayNumber 所属阶段 */
