@@ -372,6 +372,7 @@ quiz_results(user_id, plan_id, knowledge_name, created_at)
 | 判定、评估、大纲、正文 prompt | 存于数据库，由 `api/services/promptService.ts` 组装，源文件为 `db/seed-prompts.ts` |
 | 网络关联型子类的推进方式与全书结构 | [`shared/bookPlan.ts`](../shared/bookPlan.ts) |
 | 网络关联型子类（固定分段、章节写法） | [`shared/genres.ts`](../shared/genres.ts) |
+| 操作逻辑型、抽象逻辑型子类 | [`shared/tracks.ts`](../shared/tracks.ts)、[`shared/fields.ts`](../shared/fields.ts) |
 | 配图配额 | `applyIllustrationQuotas` |
 
 **7 类学习引擎**：

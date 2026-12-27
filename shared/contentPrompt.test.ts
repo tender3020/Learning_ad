@@ -153,3 +153,43 @@ describe("操作逻辑型子类的计划", () => {
     expect(prompt).not.toContain("全书");
   });
 });
+
+describe("抽象逻辑型子类的计划", () => {
+  it("按推导课给出目标、结论、承接和讲法", () => {
+    const prompt = buildDayContentPrompt({
+      planGoal: "微积分入门",
+      dayNumber: 3,
+      totalDays: 7,
+      learningType: "abstract_logic",
+      genre: "math",
+      skillLevel: "l1",
+      today: {
+        title: "极限的定义", goal: "", keywords: "", estimatedMinutes: 30, phaseOrder: 1,
+        anchor: "能用 ε-δ 写出极限", beat: "从数列逼近走到函数极限", chapterForm: "从例子到定义",
+        hook: "极限存在时函数一定连续吗", prerequisites: "第 2 天：会算数列极限",
+      },
+      prevDay: { title: "数列的极限", goal: "", chapterForm: "先猜后证", hook: "函数的极限怎样说清楚" },
+      bookPlan: {
+        order: "concepts", question: "能独立写出极限和导数的定义并用于简单证明", threads: ["极限这一条主线"],
+        parts: [
+          { name: "极限", goal: "说清无限接近", days: 3, must: ["极限定义"] },
+          { name: "导数", goal: "会用定义求导", days: 4, must: ["导数"] },
+        ],
+      },
+    });
+    for (const line of [
+      "请写第 3 天的课（共 7 天）",
+      "【当前阶段】极限",
+      "【承接】第 2 天：会算数列极限",
+      "【学完要能做什么】能独立写出极限和导数的定义并用于简单证明",
+      "【推进方式】按概念的依赖推进",
+      "【今天结束时能说清或推出什么】能用 ε-δ 写出极限",
+      "【今日讲法】从例子到定义",
+      "【昨日留下的问题】函数的极限怎样说清楚",
+    ]) {
+      expect(prompt).toContain(line);
+    }
+    expect(prompt).not.toContain("全书");
+    expect(prompt).not.toContain("上课方式");
+  });
+});

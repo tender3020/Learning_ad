@@ -91,7 +91,10 @@ export function parseTypeDetection(response: string): TypeDetection | null {
   }
   const alternative = findLearningType(fields[3]);
   const genreField = fields[4]?.toLowerCase();
-  const genre = resolveSubtype("network_assoc", genreField) ?? resolveSubtype("operation_logic", genreField);
+  const genre =
+    resolveSubtype("network_assoc", genreField) ??
+    resolveSubtype("operation_logic", genreField) ??
+    resolveSubtype("abstract_logic", genreField);
   const hasGenreField = genre !== null || genreField === "none";
   return {
     type,
@@ -213,8 +216,9 @@ export function getImageMediumForSection(
 
 const sectionGuides: Record<LearningType, string> = {
   abstract_logic: `优先选讲核心概念、直观理解、推导过程的章节
-- 推导/概念关系 → visualMedium: mermaid（flowchart 或 graph，节点用正文术语；服务端会插入 \`\`\`mermaid 代码块，非 PNG）
-- 生活比喻场景 → visualMedium: wanxiang（最多 1 张）`,
+- 推导步骤、概念依赖 → visualMedium: mermaid（flowchart 或 graph，节点用正文术语）
+- 函数图像、分布形状 → visualMedium: mermaid（xychart-beta，写出坐标轴和关键点）
+- 几何关系、受力或实验装置 → visualMedium: wanxiang（最多 1 张；可以有必要的符号、坐标轴和短标签）`,
   operation_logic: `优先选讲核心概念、代码结构、执行流程的章节
 - 代码执行流程/模块调用 → visualMedium: mermaid（flowchart 或 sequenceDiagram，插入正文代码块）
 - 终端/编辑器界面场景 → visualMedium: wanxiang（最多 1 张）`,
@@ -249,11 +253,11 @@ ${sectionGuides[type]}
 - visualMedium 为 wanxiang 或 mermaid（见上方类型指引）
 - visualMedium 为 mermaid 时只填 mermaidCode，不要填 wanxiang 的 subjects/style；mermaid 会以 \`\`\`mermaid 代码块插入正文，由客户端渲染
 - visualMedium 为 wanxiang 时填写 subjects/setting/action/style/avoid
-- mermaidCode 使用 flowchart TD、graph LR 或 sequenceDiagram，节点标签用正文中的具体术语（中文），至少 4 个节点，不要 markdown 代码块包裹
+- mermaidCode 使用 flowchart TD、graph LR、sequenceDiagram 或 xychart-beta，节点标签用正文中的具体术语（中文），至少 4 个节点，不要 markdown 代码块包裹
 - mermaid 语法：含括号、冒号的标签用双引号；第一行必须是图表类型声明
 - 禁止空泛描述如「某某主题的教育插画」
 - style 统一：清晰教育风格，柔和配色，3:2 横向构图
-- avoid 必须包含「画面中出现任何文字、水印、logo」（wanxiang 时）
+- ${type === "abstract_logic" ? "几何、受力或装置图可以有必要的符号、坐标轴和短标签；avoid 写「水印、logo」" : "avoid 必须包含「画面中出现任何文字、水印、logo」（wanxiang 时）"}
 - 只返回 JSON 数组，不要 markdown 代码块：
 [{"sectionTitle":"章节标题","anchorText":"正文完整句子","visualMedium":"wanxiang","sceneType":"dialogue","subjects":["..."],"setting":"...","action":"...","uniqueIdentifiers":["..."],"style":"...","avoid":["..."]}]
 或

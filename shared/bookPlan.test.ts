@@ -5,12 +5,14 @@ import {
   formatBookSpine,
   formatOrderOptions,
   TRACK_ORDERS,
+  FIELD_ORDERS,
   parseAnchorYear,
   resolveBookPlan,
   type BookPlan,
 } from "./bookPlan";
 import { GENRE_KEYS } from "./genres";
 import { TRACK_KEYS } from "./tracks";
+import { FIELD_KEYS } from "./fields";
 import { allocatePhases, formatBookParts } from "./outlinePhases";
 
 const plan: BookPlan = {
@@ -105,5 +107,26 @@ describe("操作逻辑型的推进方式", () => {
     expect(resolveBookPlan("language", { ...plan, order: "basics" })?.order).toBe("basics");
     expect(resolveBookPlan("language", plan)).toBeNull();
     expect(resolveBookPlan("person", { ...plan, order: "basics" })).toBeNull();
+  });
+});
+
+describe("抽象逻辑型的推进方式", () => {
+  it.each(FIELD_KEYS)("%s 至少有两种推进方式，key 不重复，都写进选择说明", (field) => {
+    const orders = FIELD_ORDERS[field];
+    expect(orders.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(orders.map((o) => o.key)).size).toBe(orders.length);
+    const options = formatOrderOptions(field);
+    for (const order of orders) {
+      expect(options).toContain(`${order.key}（${order.name}）`);
+      expect(options).toContain(order.cover);
+    }
+    expect(options).toContain("前后天的关系");
+  });
+
+  it("抽象逻辑型的子类拿不到其他类型的推进方式", () => {
+    expect(resolveBookPlan("math", { ...plan, order: "concepts" })?.order).toBe("concepts");
+    expect(resolveBookPlan("math", plan)).toBeNull();
+    expect(resolveBookPlan("person", { ...plan, order: "concepts" })).toBeNull();
+    expect(formatBookSpine("math", null)).toContain("全课程只用这一种");
   });
 });

@@ -238,6 +238,82 @@ export const BOOK_FRAMEWORKS: BookSeed[] = [
     craft: "每条命令给出用法和示例输出，说明常用选项；鼓励读者在终端里亲手试",
     sourceUrl: "https://linuxcommand.org/tlcl.php",
   },
+  // ---- 抽象逻辑型：数学 ----
+  {
+    genre: "math", title: "MIT 18.01 Single Variable Calculus", author: "MIT OpenCourseWare", kind: "textbook", pattern: "doctrinal",
+    structure: "按依赖顺序推进：先极限与连续，再导数及其应用，再积分与基本定理；每一讲只引入当天需要的新工具",
+    craft: "先用图像或数值例子看见现象，再给出定义和定理；证明写出关键步骤，并配可以手算的练习",
+    sourceUrl: "https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/",
+  },
+  {
+    genre: "math", title: "Essence of Linear Algebra", author: "3Blue1Brown", kind: "trade", pattern: "problem_driven",
+    structure: "每一讲围绕一个核心对象，如向量、线性变换、行列式；后一讲用前一讲建立的图像解释新对象",
+    craft: "先让读者在图上看见变换在做什么，再用公式把同一件事写下来；强调几何意义和代数写法如何对应",
+    sourceUrl: "https://www.3blue1brown.com/topics/linear-algebra",
+  },
+  {
+    genre: "math", title: "How to Prove It", author: "Daniel J. Velleman", kind: "textbook", pattern: "doctrinal",
+    structure: "先讲逻辑和证明的基本写法，再按集合、关系、函数推进；每章的新对象都用前面的证明方法来处理",
+    craft: "给出命题后先分析要证什么、已知什么，再选择证明方法；写完后检查每一步是否有依据",
+    sourceUrl: "https://www.cambridge.org/highereducation/books/how-to-prove-it/6D2965D625C6836CD4A785A2C843B3DA",
+  },
+  // ---- 抽象逻辑型：理论物理 ----
+  {
+    genre: "physics", title: "Feynman Lectures on Physics, Volume 1", author: "Richard Feynman", kind: "textbook", pattern: "problem_driven",
+    structure: "从基本观念走到力学、振动和少量统计物理；每一讲抓住一个物理图像，再给出定量关系",
+    craft: "用可以想象的实验或日常现象引出定律，再说明定律能算出什么、在哪里不再适用",
+    sourceUrl: "https://www.feynmanlectures.caltech.edu/",
+  },
+  {
+    genre: "physics", title: "University Physics Volume 1", author: "OpenStax", kind: "textbook", pattern: "doctrinal",
+    structure: "按力学主题推进：运动、牛顿定律、功与能、动量、转动；每章先定义物理量，再给出定律和例题",
+    craft: "例题按已知、求解、步骤、检查来写，并标明单位；章末用概念题检查是否真的理解",
+    sourceUrl: "https://openstax.org/details/books/university-physics-volume-1",
+  },
+  {
+    genre: "physics", title: "MIT 8.01 Classical Mechanics", author: "MIT OpenCourseWare", kind: "textbook", pattern: "problem_driven",
+    structure: "从运动学走到牛顿定律、能量和动量；每一讲配合演示，把定律用到一个具体系统上",
+    craft: "先展示现象，再建立模型并写出方程；强调近似条件，以及算出的结果怎样和观察对照",
+    sourceUrl: "https://ocw.mit.edu/courses/8-01sc-classical-mechanics-fall-2016/",
+  },
+  // ---- 抽象逻辑型：概率统计 ----
+  {
+    genre: "statistics", title: "OpenIntro Statistics", author: "OpenIntro", kind: "textbook", pattern: "doctrinal",
+    structure: "先讲数据和概率，再讲分布、抽样和推断；每个推断方法都配一个真实问题，并讨论前提",
+    craft: "用小数据把计算做完，再解释结果意味着什么、不意味着什么；强调检查方法的前提",
+    sourceUrl: "https://www.openintro.org/book/os/",
+  },
+  {
+    genre: "statistics", title: "Seeing Theory", author: "Daniel Kunin", kind: "trade", pattern: "problem_driven",
+    structure: "按概率、随机变量、推断的顺序，每一节用可交互的图形让读者看见分布和抽样的变化",
+    craft: "先让读者观察图形怎样随参数变化，再给出对应的公式和含义",
+    sourceUrl: "https://seeing-theory.brown.edu/",
+  },
+  {
+    genre: "statistics", title: "Think Stats", author: "Allen B. Downey", kind: "trade", pattern: "problem_driven",
+    structure: "从探索真实数据开始，再讲分布、关系和假设检验；统计概念跟着要回答的问题出现",
+    craft: "先提出一个可以用数据回答的问题，再选择方法并解释结果的限度",
+    sourceUrl: "https://greenteapress.com/wp/think-stats-2e/",
+  },
+  // ---- 抽象逻辑型：逻辑与算法理论 ----
+  {
+    genre: "logic", title: "Mathematics for Computer Science", author: "MIT OpenCourseWare", kind: "textbook", pattern: "doctrinal",
+    structure: "先讲证明和归纳，再讲数论、图和计数；每一部分都要求写出完整证明，而不只是算出答案",
+    craft: "给出命题后示范怎样选择证明方法，并指出常见的错误推理",
+    sourceUrl: "https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-fall-2010/",
+  },
+  {
+    genre: "logic", title: "Open Logic Project", author: "Open Logic Project", kind: "textbook", pattern: "doctrinal",
+    structure: "按命题逻辑、一阶逻辑、证明系统推进；每一章引入一组规则，再用这些规则处理后面的内容",
+    craft: "规则给出后立刻用短推导练习；区分语法上的推出和语义上的真假",
+    sourceUrl: "https://openlogicproject.org/",
+  },
+  {
+    genre: "logic", title: "forall x: Calgary", author: "P.D. Magnus, Tim Button", kind: "textbook", pattern: "doctrinal",
+    structure: "从自然语言论证走到形式语言，再讲命题逻辑和谓词逻辑的证明；每章配判断对错的练习",
+    craft: "先用日常论证说明一个逻辑概念，再给出形式写法，并指出翻译时容易出错的地方",
+    sourceUrl: "https://forallx.openlogicproject.org/",
+  },
 ];
 
 const PATTERN_LABELS: Record<BookSeed["pattern"], string> = {

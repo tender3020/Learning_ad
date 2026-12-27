@@ -2,7 +2,7 @@ import { z } from "zod";
 import { resolveBookPlan, type BookPlan, type PlanKind } from "@shared/bookPlan";
 import { subtypeOrders } from "@shared/subtypes";
 import { subtypePlanTypeKey } from "@shared/subtypes";
-import { TRACKS } from "@shared/tracks";
+import { dayUnit, subtypeLearningType } from "@shared/subtypes";
 import type { OutlineItem } from "@shared/outlineTypes";
 import { distributeDays, type AllocatedPhase } from "@shared/outlinePhases";
 import { chatCompletion } from "../lib/deepseek";
@@ -101,8 +101,8 @@ export async function planBook(
   userId?: number,
 ): Promise<BookPlan | null> {
   const vars = { goal, totalDays, skillLevel };
-  const track = genre in TRACKS;
-  const assembled = await assemblePrompt(track ? "operation_logic" : "network_assoc", "outline", vars, {
+  const course = dayUnit(genre) === "天";
+  const assembled = await assemblePrompt(subtypeLearningType(genre), "outline", vars, {
     genre,
     planningBook: true,
   });
@@ -117,7 +117,7 @@ export async function planBook(
         {
           messages: [
             { role: "system", content: assembled.system },
-            { role: "user", content: track
+            { role: "user", content: course
               ? `为「${goal}」定一门 ${totalDays} 天的课的结构，只返回 JSON。`
               : `为「${goal}」定一本 ${totalDays} 章的书的结构，只返回 JSON。`, },
           ],

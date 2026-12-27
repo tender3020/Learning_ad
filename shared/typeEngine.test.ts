@@ -45,6 +45,15 @@ describe("parseTypeDetection", () => {
     expect(parseTypeDetection("2|operation_logic|高|none|person|学编程")).toMatchObject({ genre: null, reason: "学编程" });
   });
 
+  it("解析抽象逻辑型的子类，子类与类型对不上时丢弃", () => {
+    expect(parseTypeDetection("1|abstract_logic|高|none|math|能推导极限")).toMatchObject({
+      genre: "math",
+      reason: "能推导极限",
+    });
+    expect(parseTypeDetection("5|model_apply|中|abstract_logic|statistics|用概率做判断")?.genre).toBe("statistics");
+    expect(parseTypeDetection("1|abstract_logic|高|none|language|学微积分")).toMatchObject({ genre: null, reason: "学微积分" });
+  });
+
   it("子类为 none 或类型不是网络关联型时没有子类", () => {
     expect(parseTypeDetection("4|network_assoc|高|none|none|理解细胞")).toMatchObject({ genre: null, reason: "理解细胞" });
     expect(parseTypeDetection("5|model_apply|高|none|history|分析经济")).toMatchObject({ genre: null, reason: "分析经济" });

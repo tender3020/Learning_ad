@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GENRE_KEYS, GENRES, resolveGenre } from "./genres";
 import { TRACKS, TRACK_KEYS, resolveTrack } from "./tracks";
+import { FIELDS, FIELD_KEYS, resolveField } from "./fields";
 import { allocatePhases, formatPhaseRoadmap } from "./outlinePhases";
 import { LEARNING_TYPES } from "./typeEngine";
 
@@ -66,5 +67,16 @@ describe("网络关联型子类", () => {
     expect(resolveTrack("operation_logic", track)).toBe(track);
     expect(resolveTrack("network_assoc", track)).toBeNull();
     expect(resolveGenre("operation_logic", "person")).toBeNull();
+  });
+
+  it.each(FIELD_KEYS)("抽象逻辑型 %s 用自己的分段，天数总和不变", (field) => {
+    for (const total of [2, 7, 30, 90]) {
+      const phases = allocatePhases("abstract_logic", total, { genre: field, skillLevel: "l5" });
+      expect(phases.map((p) => p.name)).toEqual(FIELDS[field].phases.map((p) => p.name));
+      expect(phases.reduce((n, p) => n + p.dayCount, 0)).toBe(total);
+    }
+    expect(resolveField("abstract_logic", field)).toBe(field);
+    expect(resolveField("operation_logic", field)).toBeNull();
+    expect(resolveTrack("abstract_logic", "language")).toBeNull();
   });
 });

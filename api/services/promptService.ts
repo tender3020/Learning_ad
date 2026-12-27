@@ -10,7 +10,7 @@ import {
 } from "@db/schema";
 import { allocatePhases, formatBookParts, formatPhaseRoadmap, formatPhaseOutlineGuide, getPhaseForDay } from "@shared/outlinePhases";
 import { formatBookSpine, formatOrderOptions, type BookPlan, type PlanKind } from "@shared/bookPlan";
-import { subtypePlanTypeKey, subtypeTypeKey } from "@shared/subtypes";
+import { dayUnit, subtypePlanTypeKey, subtypeTypeKey } from "@shared/subtypes";
 import type { LearningType } from "@shared/typeEngine";
 import { getDb } from "../queries/connection";
 
@@ -116,7 +116,7 @@ function deriveVars(
       genre: ctx.genre,
       bookPlan: ctx.bookPlan,
     });
-    derived.roadmap = ctx.genre ? formatBookParts(phases) : formatPhaseRoadmap(phases);
+    derived.roadmap = ctx.genre ? formatBookParts(phases, dayUnit(ctx.genre)) : formatPhaseRoadmap(phases);
     if (ctx.genre) {
       derived.bookSpine = formatBookSpine(ctx.genre, ctx.bookPlan ?? null);
       derived.orderOptions = formatOrderOptions(ctx.genre);

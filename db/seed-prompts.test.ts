@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LEARNING_TYPES } from "@shared/typeEngine";
 import { bookPlanTypeKey, GENRE_KEYS, GENRES, genreTypeKey } from "@shared/genres";
 import { TRACKS, TRACK_KEYS, trackPlanTypeKey, trackTypeKey } from "@shared/tracks";
+import { FIELDS, FIELD_KEYS, fieldPlanTypeKey, fieldTypeKey } from "@shared/fields";
 import { getPhaseTemplates } from "@shared/outlinePhases";
 import { ALL_COMPONENTS, TEMPLATES } from "./seed-prompts";
 import { BOOK_FRAMEWORKS } from "./seed-book-frameworks";
@@ -79,11 +80,28 @@ describe("Prompt 种子", () => {
     const plan = contentParts(trackPlanTypeKey(track), "outline").join("\n\n");
     expect(plan).toContain("{{orderOptions}}");
   });
+
+  it.each(FIELD_KEYS)("抽象逻辑型子类 %s 有自己的课程规划、大纲和正文模板，讲法名称一致", (field) => {
+    const outline = contentParts(fieldTypeKey(field), "outline").join("\n\n");
+    const content = contentParts(fieldTypeKey(field)).join("\n\n");
+    for (const { name } of FIELDS[field].forms) {
+      expect(outline).toContain(name);
+      expect(content).toContain(`- ${name}：`);
+    }
+    expect(outline).toContain("{{bookSpine}}");
+    expect(content).toContain("{{bookCraft}}");
+    expect(content).toContain("今日小结");
+    expect(content).toContain("【准确性");
+    expect(content).toContain("xychart-beta");
+    expect(content).not.toContain("必写");
+    const plan = contentParts(fieldPlanTypeKey(field), "outline").join("\n\n");
+    expect(plan).toContain("{{orderOptions}}");
+  });
 });
 
 describe("书籍框架种子", () => {
   it("每个子类至少 3 本，同一子类书名不重复，且都有来源", () => {
-    for (const genre of [...GENRE_KEYS, ...TRACK_KEYS]) {
+    for (const genre of [...GENRE_KEYS, ...TRACK_KEYS, ...FIELD_KEYS]) {
       const titles = BOOK_FRAMEWORKS.filter((b) => b.genre === genre).map((b) => b.title);
       expect(titles.length, genre).toBeGreaterThanOrEqual(3);
       expect(new Set(titles).size, genre).toBe(titles.length);
