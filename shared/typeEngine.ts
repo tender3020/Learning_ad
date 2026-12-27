@@ -18,6 +18,8 @@
  * ============================================================================
  */
 
+import { resolveGenre, type Genre } from "./genres";
+
 export type LearningType =
   | "abstract_logic"
   | "operation_logic"
@@ -56,6 +58,8 @@ export interface TypeDetection {
   confidence: TypeConfidence;
   /** 第二合适的类型 */
   alternative: LearningType | null;
+  /** 类型或备选为网络关联型时的子类；null 表示按通用写法 */
+  genre: Genre | null;
   reason: string;
 }
 
@@ -68,8 +72,8 @@ function findLearningType(text: string | undefined): LearningType | null {
 }
 
 /**
- * 解析「编号|英文名|把握程度|备选英文名|理由」。
- * 兼容旧格式「编号|英文名|理由」；无法识别时返回 null。
+ * 解析「编号|英文名|把握程度|备选英文名|子类|理由」。
+ * 兼容没有子类的格式和更早的「编号|英文名|理由」；无法识别类型时返回 null。
  */
 export function parseTypeDetection(response: string): TypeDetection | null {
   const line = response
@@ -82,19 +86,25 @@ export function parseTypeDetection(response: string): TypeDetection | null {
 
   const confidence = CONFIDENCE_BY_LABEL[fields[2]];
   if (!confidence) {
-    return { type, confidence: "medium", alternative: null, reason: fields[2] ?? "" };
+    return { type, confidence: "medium", alternative: null, genre: null, reason: fields[2] ?? "" };
   }
   const alternative = findLearningType(fields[3]);
+  const genreField = fields[4]?.toLowerCase();
+  const genre = resolveGenre("network_assoc", genreField);
+  const hasGenreField = genre !== null || genreField === "none";
   return {
     type,
     confidence,
     alternative: alternative === type ? null : alternative,
-    reason: fields.slice(4).join("|").replace(/。$/, ""),
+    genre: [type, alternative].includes("network_assoc") ? genre : null,
+    reason: fields.slice(hasGenreField ? 5 : 4).join("|").replace(/。$/, ""),
   };
 }
 
 /** 大纲每天预估输出 token（紧凑 JSON），用于动态计算 max_tokens 上限 */
-export function getOutlineTokensPerDay(type: LearningType): number {
+export function getOutlineTokensPerDay(type: LearningType, genre?: Genre | null): number {
+  // 每章另有位置、承接、写法、内容范围和悬念
+  if (genre) return 190;
   const perDay: Record<LearningType, number> = {
     abstract_logic: 70,
     operation_logic: 65,

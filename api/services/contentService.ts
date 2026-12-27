@@ -1,6 +1,8 @@
 import { createHash } from "crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { learningContents, learningOutline, learningPlans } from "@db/schema";
+import { resolveBookPlan, type BookPlan } from "@shared/bookPlan";
+import { resolveGenre, type Genre } from "@shared/genres";
 import type { LearningType } from "@shared/typeEngine";
 import { stripIllustrationMarkers, hasIllustrationMarkers } from "@shared/illustrationMarkers";
 import type { getDb } from "../queries/connection";
@@ -37,6 +39,20 @@ export async function ownsPlan(db: Db, userId: number, planId: number): Promise<
     .where(and(eq(learningPlans.id, planId), eq(learningPlans.userId, userId)))
     .limit(1);
   return rows.length > 0;
+}
+
+/** 子类和全书结构；没有子类的计划两者都是 null */
+export async function getPlanBook(
+  db: Db,
+  planId: number,
+): Promise<{ genre: Genre | null; bookPlan: BookPlan | null }> {
+  const [plan] = await db
+    .select({ learningType: learningPlans.learningType, genre: learningPlans.genre, bookPlan: learningPlans.bookPlan })
+    .from(learningPlans)
+    .where(eq(learningPlans.id, planId))
+    .limit(1);
+  const genre = resolveGenre(plan?.learningType, plan?.genre);
+  return { genre, bookPlan: resolveBookPlan(genre, plan?.bookPlan) };
 }
 
 export async function getOutlineId(db: Db, planId: number, dayNumber: number): Promise<number | null> {

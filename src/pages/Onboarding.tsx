@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/providers/trpc";
 import { useLearningStore } from "@/stores/useLearningStore";
 import { aiService } from "@/services/aiService";
+import { getBookOrder, type BookPlan } from "@shared/bookPlan";
+import { GENRES, GENRE_KEYS, resolveGenre, type Genre } from "@shared/genres";
 import { LEARNING_TYPES, TYPE_LABELS, type LearningType, type TypeDetection } from "@shared/typeEngine";
 import type { OutlineItem } from "@shared/outlineTypes";
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
@@ -85,11 +87,15 @@ export default function Onboarding() {
   const [planError, setPlanError] = useState("");
   const [pendingPlanId, setPendingPlanId] = useState<number | null>(null);
   const [pendingOutline, setPendingOutline] = useState<OutlineItem[]>([]);
+  // 与 pendingOutline 对应的全书结构，仅网络关联型子类有
+  const [bookPlan, setBookPlan] = useState<BookPlan | null>(null);
   const [isSavingOutline, setIsSavingOutline] = useState(false);
 
   // 学习类型检测
   const [detectedType, setDetectedType] = useState<LearningType>("abstract_logic");
   const [detection, setDetection] = useState<TypeDetection | null>(null);
+  // 网络关联型的子类，null 为通用写法
+  const [genre, setGenre] = useState<Genre | null>(null);
 
   // 用于 complete 页面显示
   const finalGoal = selectedGoal || goalInput;
@@ -131,6 +137,7 @@ export default function Onboarding() {
       const result = await aiService.detectLearningType(finalGoal);
       setDetection(result);
       setDetectedType(result.type);
+      setGenre(result.genre);
       setStep("confirm_type");
     } catch (err) {
       console.error("类型识别失败:", err);
@@ -218,14 +225,21 @@ export default function Onboarding() {
   // ============ Step 4: 根据评估结果生成大纲 ============
   const generateOutline = async (levelToUse: string, failStep: "assessing" | "outline_preview") => {
     setStep("generating_plan");
+    const planGenre = resolveGenre(detectedType, genre);
     store.setGenerationProgress(
-      40,
-      `根据「${LEVEL_NAMES[levelToUse] || "零基础"}」水平生成${TYPE_LABELS[detectedType]?.name || ""}大纲...`,
+      planGenre ? 20 : 40,
+      planGenre ? "先定全书结构：怎样推进、分几部、必须讲到什么..." : `根据「${LEVEL_NAMES[levelToUse] || "零基础"}」水平生成${TYPE_LABELS[detectedType]?.name || ""}大纲...`,
     );
     setPlanError("");
     try {
-      const outline = await aiService.generateOutline(finalGoal, totalDays, detectedType, levelToUse);
+      let nextPlan: BookPlan | null = null;
+      if (planGenre) {
+        nextPlan = await aiService.planBook(finalGoal, totalDays, planGenre, levelToUse);
+        store.setGenerationProgress(50, "结构已定，正在安排每一章...");
+      }
+      const outline = await aiService.generateOutline(finalGoal, totalDays, detectedType, levelToUse, planGenre, nextPlan);
       if (outline.length === 0) throw new Error("大纲生成结果为空，请重试");
+      setBookPlan(nextPlan);
       setPendingOutline(outline);
       store.setGenerationProgress(100, "大纲生成完成，请确认");
       setStep("outline_preview");
@@ -239,7 +253,7 @@ export default function Onboarding() {
   const createPlan = async () => {
     const { planId } = await createPlanMut.mutateAsync({
       goal: finalGoal, subject: finalGoal, totalDays,
-      learningType: detectedType,
+      learningType: detectedType, genre: resolveGenre(detectedType, genre),
     });
     setPendingPlanId(planId);
     // 评估早于计划创建，这里补上关联并同步等级；失败不影响学习
@@ -271,7 +285,12 @@ export default function Onboarding() {
           difficulty: item.difficulty,
           prerequisites: item.prerequisites,
           learningObjective: item.learningObjective,
+          anchor: item.anchor,
+          chapterForm: item.chapterForm,
+          beat: item.beat,
+          hook: item.hook,
         })),
+        bookPlan,
       });
       store.setCurrentPlan(planId, finalGoal, finalGoal, totalDays);
       store.setOutline(pendingOutline);
@@ -283,6 +302,9 @@ export default function Onboarding() {
       setIsSavingOutline(false);
     }
   };
+
+  const planGenre = resolveGenre(detectedType, genre);
+  const bookOrder = planGenre && bookPlan ? getBookOrder(planGenre, bookPlan.order) : null;
 
   const outlinePhaseGroups = pendingOutline.reduce<
     Array<{ phaseName: string; phaseOrder: number; items: OutlineItem[] }>
@@ -448,6 +470,23 @@ export default function Onboarding() {
                   </button>
                 ))}
               </div>
+              {detectedType === "network_assoc" && (
+                <div className="mb-5">
+                  <h3 id="confirm-genre-title" className="text-sm font-medium text-token-primary mb-1">像哪类书一样写</h3>
+                  <p className="text-xs text-token-secondary mb-3">
+                    {genre ? GENRES[genre].desc : "哲学、生物、医学、心理等，按知识点讲解"}
+                  </p>
+                  <div role="radiogroup" aria-labelledby="confirm-genre-title" className="flex flex-wrap gap-2">
+                    {[...GENRE_KEYS, null].map((key) => (
+                      <button key={key ?? "general"} type="button" role="radio" aria-checked={genre === key}
+                        onClick={() => setGenre(key)}
+                        className={`choice-chip px-3 py-2 rounded-xl text-sm ${genre === key ? "choice-chip--active" : ""}`}>
+                        {key ? GENRES[key].name : "通用"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="flex gap-3">
                 <button type="button" onClick={() => setStep("input")} className="btn-ghost flex-1 px-4 py-3 rounded-xl text-sm">
                   修改目标
@@ -631,7 +670,9 @@ export default function Onboarding() {
             className="relative z-10 w-full max-w-2xl px-3 md:px-6 flex flex-col max-h-[85vh]">
             <div className="text-center mb-4">
               <h2 className="text-xl md:text-2xl font-semibold text-token-primary mb-1">确认你的 {totalDays} 天学习大纲</h2>
-              <p className="text-sm text-token-secondary">按阶段循序渐进，确认后开始学习</p>
+              <p className="text-sm text-token-secondary">
+                {bookOrder ? `${bookOrder.name}，每章承接前文` : "按阶段循序渐进"}，确认后开始学习
+              </p>
             </div>
             {planError && (
               <div className="mb-3 p-3 rounded-xl bg-[rgba(255,59,48,0.1)] border border-[rgba(255,59,48,0.2)] text-xs text-[var(--color-danger)]">
@@ -639,17 +680,36 @@ export default function Onboarding() {
               </div>
             )}
             <div className="flex-1 overflow-y-auto rounded-2xl surface-panel p-3 mb-4 space-y-3">
+              {bookPlan && (
+                <div className="px-3 py-3 space-y-1">
+                  <p className="type-caption text-token-secondary">全书要回答的问题</p>
+                  <p className="text-sm text-token-primary font-medium">{bookPlan.question}</p>
+                  {bookPlan.threads.length > 0 && (
+                    <p className="type-caption text-token-secondary">贯穿线索：{bookPlan.threads.join("；")}</p>
+                  )}
+                </div>
+              )}
               {outlinePhaseGroups.map((group) => (
                 <div key={`${group.phaseOrder}-${group.phaseName}`}>
-                  <p className="text-xs font-medium text-token-brand-light mb-2 px-1">{group.phaseName}</p>
+                  <div className="mb-2 px-1">
+                    <p className="text-xs font-medium text-token-brand-light">{group.phaseName}</p>
+                    {bookPlan?.parts[group.phaseOrder - 1] && (
+                      <p className="type-caption text-token-secondary mt-0.5">{bookPlan.parts[group.phaseOrder - 1].goal}</p>
+                    )}
+                  </div>
                   <div className="space-y-1">
                     {group.items.map((item) => (
                       <div key={item.dayNumber} className="flex gap-3 px-2 py-2 rounded-lg hover-surface">
                         <span className="type-caption text-token-brand font-medium w-8 flex-shrink-0 pt-0.5">D{item.dayNumber}</span>
                         <div className="min-w-0">
                           <p className="text-sm text-token-primary font-medium truncate">{item.title}</p>
-                          {item.learningObjective && (
-                            <p className="type-caption text-token-secondary truncate mt-0.5">{item.learningObjective}</p>
+                          {(item.anchor || item.learningObjective) && (
+                            <p className="type-caption text-token-secondary truncate mt-0.5">
+                              {[item.anchor, item.learningObjective].filter(Boolean).join(" · ")}
+                            </p>
+                          )}
+                          {bookOrder && item.prerequisites && (
+                            <p className="type-caption text-token-secondary truncate mt-0.5">承接{item.prerequisites}</p>
                           )}
                         </div>
                       </div>

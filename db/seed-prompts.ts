@@ -2,6 +2,9 @@ import "dotenv/config";
 import { pathToFileURL } from "url";
 import { createPool } from "mysql2/promise";
 import { PHASE_CONTENT_SEEDS, PHASE_COUNT_BY_TYPE } from "./seed-content-phases";
+import { seedBookFrameworks } from "./seed-book-frameworks";
+import { GENRE_PROMPT_COMPONENTS, GENRE_TEMPLATES } from "./seed-genre-prompts";
+import type { ComponentSeed, TemplateSeed } from "./seed-types";
 
 /**
  * 种子脚本：学习类型 + Prompt 片段 + 模板组装 初始数据
@@ -44,17 +47,6 @@ const DEFAULT_PHASE_STRATEGY = {
 // ============================================================================
 // Prompt 片段定义
 // ============================================================================
-
-type ComponentSeed = {
-  key: string;
-  category: "role" | "rule" | "constraint" | "format" | "example" | "context";
-  scope: "common" | "type" | "purpose";
-  typeKey?: string;
-  purpose?: "detect" | "assessment" | "outline" | "content" | "qa";
-  title: string;
-  content: string;
-  variables?: string[];
-};
 
 const COMMON_COMPONENTS: ComponentSeed[] = [
   {
@@ -286,12 +278,24 @@ explanation: 解析
 - 考证或考试按考试内容判断，如会计考试选 5、法律考试选 4、驾照选 7
 - 目标太笼统时，选最常见的理解，并把握程度写「低」
 
+【网络关联型的子类】类型或备选是 network_assoc 时，再选一个子类，看学习者想读到什么：
+- person：一个人的一生、思想或作品历程，如「苏轼传」「了解乔布斯」
+- event：一件事从头到尾，如某场战争、改革、事故、案件
+- history：一个时代、国家、制度或领域的历史，如「明朝历史」「科技史」
+- geography：一个地方，或自然与人的关系
+- law：法律规则和法律思维
+- politics：政治制度、政治思想、国际关系
+- literature：读懂作品、作家的创作或文学史，如「读懂红楼梦」
+- none：以上都不合适，如哲学、宗教、生物、医学、心理学；类型和备选都不是 network_assoc 时也写 none
+同时合适时：学完想记住的是人选 person，是作品选 literature，是一件事选 event，是一段时期选 history
+
 【输出格式】只输出一行，不复述规则：
-编号|英文名|把握程度|备选英文名|理由
+编号|英文名|把握程度|备选英文名|子类|理由
 - 把握程度只能是：高、中、低。跨两类或目标含糊时不能写「高」
 - 备选英文名：第二合适的类型；没有就写 none
 - 理由：不超过 30 字，面向用户，说明他学完后要能做什么
-示例：2|operation_logic|中|model_apply|重点是写出能运行的量化策略程序`,
+示例：2|operation_logic|中|model_apply|none|重点是写出能运行的量化策略程序
+示例：4|network_assoc|高|none|person|重点是读懂苏轼的一生和他的选择`,
   },
   {
     key: "qa:main",
@@ -634,23 +638,12 @@ export const ALL_COMPONENTS = [
   ...OUTLINE_COMPONENTS,
   ...CONTENT_COMPONENTS,
   ...PHASE_CONTENT_COMPONENTS,
+  ...GENRE_PROMPT_COMPONENTS,
 ];
 
 // ============================================================================
 // 模板组装定义
 // ============================================================================
-
-type TemplateSeed = {
-  key: string;
-  typeKey?: string;
-  purpose: "detect" | "assessment" | "outline" | "content" | "qa";
-  name: string;
-  description?: string;
-  temperature: number;
-  maxTokens: number;
-  responseFormat: "json_object" | "text" | "stream";
-  items: Array<{ componentKey: string; slot: "system" | "user"; sort: number }>;
-};
 
 /** 正文里适合画关系图或流程图的类型 */
 const DIAGRAM_TYPES = ["abstract_logic", "operation_logic", "network_assoc", "model_apply"];
@@ -744,6 +737,8 @@ export const TEMPLATES: TemplateSeed[] = [
     responseFormat: "stream",
     items: buildContentTemplateItems(typeKey),
   })),
+  // 网络关联型子类的全书规划、大纲与正文模板 × 7
+  ...GENRE_TEMPLATES,
 ];
 
 // ============================================================================
@@ -824,6 +819,9 @@ async function main() {
       }
     }
     console.log(`✅ prompt_template_items: ${itemCount} rows`);
+
+    // 5. 各子类的书籍编排框架
+    await seedBookFrameworks(pool);
 
     console.log("🎉 Prompt 种子数据写入完成");
   } catch (error) {

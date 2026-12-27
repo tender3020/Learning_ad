@@ -5,7 +5,10 @@ import { getDb } from "./queries/connection";
 import { learningPlans, learningOutline, learningContents, quizResults, masteryScores, qaHistory, studySessions, generationTasks, assessments, assessmentAnswers } from "@db/schema";
 import { eq, and, count, desc, inArray } from "drizzle-orm";
 import { LEARNING_TYPES } from "@shared/typeEngine";
+import { resolveBookPlan } from "@shared/bookPlan";
+import { GENRE_KEYS, resolveGenre } from "@shared/genres";
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
+import { bookPlanSchema } from "./services/bookPlanService";
 import { removePlanUploads } from "./lib/uploads";
 
 export const learningRouter = createRouter({
@@ -17,6 +20,7 @@ export const learningRouter = createRouter({
         subject: z.string().optional(),
         totalDays: z.number().int().min(1).max(365).default(30),
         learningType: z.string().optional(),
+        genre: z.enum(GENRE_KEYS).nullish(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -44,6 +48,7 @@ export const learningRouter = createRouter({
         status: "active",
         currentDay: 1,
         learningType,
+        genre: resolveGenre(learningType, input.genre),
       });
 
       const planId = Number(result[0].insertId);
@@ -184,8 +189,13 @@ export const learningRouter = createRouter({
             difficulty: z.enum(["basic", "intermediate", "advanced"]).optional(),
             prerequisites: z.string().optional(),
             learningObjective: z.string().optional(),
+            anchor: z.string().max(100).optional(),
+            chapterForm: z.string().max(50).optional(),
+            beat: z.string().optional(),
+            hook: z.string().optional(),
           })
         ),
+        bookPlan: bookPlanSchema.nullish(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -208,8 +218,12 @@ export const learningRouter = createRouter({
         throw new Error("学习计划不存在");
       }
 
+      const genre = resolveGenre(plans[0].learningType, plans[0].genre);
+      const bookPlan = resolveBookPlan(genre, input.bookPlan);
+
       await db.transaction(async (tx) => {
         await tx.delete(learningOutline).where(eq(learningOutline.planId, input.planId));
+        if (genre) await tx.update(learningPlans).set({ bookPlan }).where(eq(learningPlans.id, input.planId));
         if (input.outline.length === 0) return;
         await tx.insert(learningOutline).values(
           input.outline.map((item) => ({
@@ -224,6 +238,10 @@ export const learningRouter = createRouter({
             difficulty: item.difficulty || null,
             prerequisites: item.prerequisites || null,
             learningObjective: item.learningObjective || null,
+            anchor: item.anchor || null,
+            chapterForm: item.chapterForm || null,
+            beat: item.beat || null,
+            hook: item.hook || null,
           }))
         );
       });
@@ -251,7 +269,7 @@ export const learningRouter = createRouter({
         .limit(1);
 
       if (plans.length === 0) {
-        return { outline: [] as typeof learningOutline.$inferSelect[], learningType: "", goal: "" };
+        return { outline: [] as typeof learningOutline.$inferSelect[], learningType: "", genre: null, bookPlan: null, goal: "" };
       }
 
       const outline = await db
@@ -260,9 +278,12 @@ export const learningRouter = createRouter({
         .where(eq(learningOutline.planId, input.planId))
         .orderBy(learningOutline.dayNumber);
 
+      const genre = resolveGenre(plans[0].learningType, plans[0].genre);
       return {
         outline,
         learningType: (plans[0].learningType || "abstract_logic") as string,
+        genre,
+        bookPlan: resolveBookPlan(genre, plans[0].bookPlan),
         goal: plans[0].goal,
       };
     }),

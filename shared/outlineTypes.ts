@@ -14,6 +14,11 @@ export interface OutlineItem {
   difficulty?: OutlineDifficulty;
   prerequisites?: string;
   learningObjective?: string;
+  /** 以下几项只有带子类的计划才有：在主线上的位置、本章写法、写哪一段、留给下一章的悬念 */
+  anchor?: string;
+  chapterForm?: string;
+  beat?: string;
+  hook?: string;
 }
 
 export interface SyllabusPhase {

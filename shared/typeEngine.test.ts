@@ -7,6 +7,7 @@ describe("parseTypeDetection", () => {
       type: "operation_logic",
       confidence: "medium",
       alternative: "model_apply",
+      genre: null,
       reason: "能写出量化程序",
     });
   });
@@ -21,8 +22,23 @@ describe("parseTypeDetection", () => {
       type: "operation_logic",
       confidence: "medium",
       alternative: null,
+      genre: null,
       reason: "学习编程",
     });
+  });
+
+  it("解析网络关联型的子类，备选是网络关联型时也保留", () => {
+    expect(parseTypeDetection("4|network_assoc|高|none|person|读懂苏轼的一生")).toMatchObject({
+      type: "network_assoc",
+      genre: "person",
+      reason: "读懂苏轼的一生",
+    });
+    expect(parseTypeDetection("6|perception|中|network_assoc|literature|写读书评论")?.genre).toBe("literature");
+  });
+
+  it("子类为 none 或类型不是网络关联型时没有子类", () => {
+    expect(parseTypeDetection("4|network_assoc|高|none|none|理解细胞")).toMatchObject({ genre: null, reason: "理解细胞" });
+    expect(parseTypeDetection("5|model_apply|高|none|history|分析经济")).toMatchObject({ genre: null, reason: "分析经济" });
   });
 
   it("忽略前面的说明文字，取最后一行结果", () => {

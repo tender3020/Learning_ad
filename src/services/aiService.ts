@@ -1,6 +1,8 @@
 import { createApiClient } from "@/lib/api-client";
 import { readAiStream } from "@/lib/ai-stream";
 import type { OutlineItem } from "@shared/outlineTypes";
+import type { BookPlan } from "@shared/bookPlan";
+import type { Genre } from "@shared/genres";
 import type { LearningType, TypeDetection } from "@shared/typeEngine";
 
 type AssessmentQuestion = {
@@ -83,16 +85,24 @@ class AIService {
     return trpcClient.ai.detectLearningType.mutate({ goal });
   }
 
+  async planBook(goal: string, totalDays: number, genre: Genre, skillLevel: string): Promise<BookPlan | null> {
+    return trpcClient.ai.planBook.mutate({ goal, totalDays, genre, skillLevel });
+  }
+
   async generateOutline(
     goal: string,
     totalDays: number,
     learningType: LearningType = "abstract_logic",
     skillLevel: string = "l1",
+    genre: Genre | null = null,
+    bookPlan: BookPlan | null = null,
   ): Promise<OutlineItem[]> {
     return trpcClient.ai.generateOutline.mutate({
       goal,
       totalDays,
       learningType,
+      genre,
+      bookPlan,
       skillLevel,
     });
   }

@@ -8,6 +8,20 @@
       "when": 1798298020555,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1798311785441,
+      "tag": "0001_network_assoc_genres",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1798314367203,
+      "tag": "0002_book_plan",
+      "breakpoints": true
     }
   ]
 }

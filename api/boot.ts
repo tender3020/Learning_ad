@@ -20,7 +20,7 @@ import { applyMasteryDelta } from "./services/masteryService";
 import { DATA_ROOT, ensureUploadDirs } from "./lib/uploads";
 import { buildLearnerContext } from "./services/learnerContext";
 import { relaySse } from "./lib/sse-relay";
-import { claimLessonGeneration, getOutlineId, ownsPlan, saveLesson } from "./services/contentService";
+import { claimLessonGeneration, getOutlineId, getPlanBook, ownsPlan, saveLesson } from "./services/contentService";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -106,6 +106,7 @@ app.post("/api/ai/stream", async (c) => {
       phaseOrder: body.phaseOrder,
       totalDays: body.totalDays,
       phaseName: body.phaseName,
+      ...(planId ? await getPlanBook(db, planId) : {}),
       signal: planId ? undefined : c.req.raw.signal,
     });
 

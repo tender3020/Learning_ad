@@ -12,7 +12,7 @@ import {
 import { MAX_ACTIVE_PLANS } from "@shared/plans";
 import { appRouter } from "./router";
 import { getDb } from "./queries/connection";
-import { replaceMarkdownIfUnchanged } from "./services/contentService";
+import { getPlanBook, replaceMarkdownIfUnchanged } from "./services/contentService";
 import { prepareQARequest } from "./services/qaService";
 import { getConsecutiveStudyDays } from "./services/studyStreak";
 
@@ -149,5 +149,30 @@ describe.skipIf(!process.env.DATABASE_URL)("学习流程（数据库）", () => 
     expect(await replaceMarkdownIfUnchanged(db, id, "旧课程", "过期结果")).toBe(false);
     const lesson = await caller.content.getContent({ planId, dayNumber: 1 });
     expect(lesson?.markdownContent).toBe("旧课程+配图");
+  });
+
+  it("子类、全书结构和每章的写法随计划与大纲保存，其他类型不保存", async () => {
+    await cleanup();
+    const goal = "苏轼传";
+    const { planId: id } = await caller.learning.createPlan({ goal, learningType: "network_assoc", genre: "person" });
+    const bookPlan = {
+      order: "life",
+      question: "他为什么一再被贬",
+      threads: ["与苏辙的往来"],
+      parts: [{ name: "贬谪", goal: "从名臣到罪官", days: 1, must: ["乌台诗案"] }],
+    };
+    const chapter = { dayNumber: 1, title: "乌台", anchor: "1079 年，42 岁", chapterForm: "场景开场", beat: "湖州被捕", hook: "谁救了他" };
+    await caller.learning.saveOutline({ planId: id, outline: [chapter], bookPlan });
+    const saved = await caller.learning.getOutline({ planId: id });
+    expect(saved).toMatchObject({ genre: "person", bookPlan });
+    expect(saved.outline[0]).toMatchObject(chapter);
+    expect(await getPlanBook(db, id)).toEqual({ genre: "person", bookPlan });
+
+    await caller.learning.saveOutline({ planId: id, outline: [chapter] });
+    expect((await getPlanBook(db, id)).bookPlan).toBeNull();
+
+    const other = await caller.learning.createPlan({ goal, learningType: "language", genre: "person" });
+    await caller.learning.saveOutline({ planId: other.planId, outline: [chapter], bookPlan });
+    expect(await getPlanBook(db, other.planId)).toEqual({ genre: null, bookPlan: null });
   });
 });

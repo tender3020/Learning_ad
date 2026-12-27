@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { LEARNING_TYPES } from "@shared/typeEngine";
+import { bookPlanTypeKey, GENRE_KEYS, GENRES, genreTypeKey } from "@shared/genres";
 import { getPhaseTemplates } from "@shared/outlinePhases";
 import { ALL_COMPONENTS, TEMPLATES } from "./seed-prompts";
+import { BOOK_FRAMEWORKS } from "./seed-book-frameworks";
 import { PHASE_CONTENT_SEEDS, PHASE_COUNT_BY_TYPE } from "./seed-content-phases";
 
 const contentByKey = new Map(ALL_COMPONENTS.map((c) => [c.key, c.content]));
 
-function contentParts(typeKey: string): string[] {
-  const template = TEMPLATES.find((t) => t.key === `content:${typeKey}`)!;
+function contentParts(typeKey: string, purpose = "content"): string[] {
+  const template = TEMPLATES.find((t) => t.key === `${purpose}:${typeKey}`)!;
   return template.items.map((item) => contentByKey.get(item.componentKey) ?? "");
 }
 
@@ -40,5 +42,42 @@ describe("Prompt 种子", () => {
     const system = contentParts(type).join("\n\n");
     expect(system).toContain("【准确性");
     if (system.includes("mermaid")) expect(system).toContain("【Mermaid 语法要求】");
+  });
+
+  it.each(GENRE_KEYS)("子类 %s 有自己的大纲和正文模板，写法名称一致，不混入通用的固定结构", (genre) => {
+    const outline = contentParts(genreTypeKey(genre), "outline").join("\n\n");
+    const content = contentParts(genreTypeKey(genre)).join("\n\n");
+    for (const { name } of GENRES[genre].forms) {
+      expect(outline).toContain(name);
+      expect(content).toContain(`- ${name}：`);
+    }
+    expect(outline).toContain("{{bookStructure}}");
+    expect(content).toContain("{{bookCraft}}");
+    expect(content).toContain("今日小结");
+    expect(content).toContain("【准确性");
+    expect(content).not.toContain("必写");
+    if (content.includes("mermaid")) expect(content).toContain("【Mermaid 语法要求】");
+
+    const plan = contentParts(bookPlanTypeKey(genre), "outline").join("\n\n");
+    expect(plan).toContain("{{orderOptions}}");
+    expect(outline).toContain("{{bookSpine}}");
+  });
+});
+
+describe("书籍框架种子", () => {
+  it("每个子类至少 3 本，同一子类书名不重复，且都有来源", () => {
+    for (const genre of GENRE_KEYS) {
+      const titles = BOOK_FRAMEWORKS.filter((b) => b.genre === genre).map((b) => b.title);
+      expect(titles.length, genre).toBeGreaterThanOrEqual(3);
+      expect(new Set(titles).size, genre).toBe(titles.length);
+    }
+    for (const book of BOOK_FRAMEWORKS) expect(book.sourceUrl, book.title).toMatch(/^https?:\/\//);
+  });
+
+  it("写进 prompt 的内容不带书名", () => {
+    for (const { title, structure, craft } of BOOK_FRAMEWORKS) {
+      expect(`${structure}${craft}`).not.toContain(title);
+      expect(`${structure}${craft}`).not.toContain("《");
+    }
   });
 });
