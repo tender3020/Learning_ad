@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import mermaid from "mermaid";
+import { quoteMermaidLabels } from "@shared/mermaidLabels";
+import { fitMermaidLabels } from "./fitMermaidLabels";
 
 type Palette = "dark" | "light" | "warm";
 
@@ -362,6 +364,7 @@ function MermaidLightbox({ svgHtml, onClose }: { svgHtml: string; onClose: () =>
     canvas.innerHTML = svgHtml;
     const svg = canvas.querySelector("svg");
     if (!(svg instanceof SVGSVGElement)) return;
+    fitMermaidLabels(svg);
     prepareSvg(svg);
     viewRef.current = { scale: 1, x: 0, y: 0 };
 
@@ -442,6 +445,7 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
   const reactId = useId().replace(/:/g, "");
   const renderCountRef = useRef(0);
   const boxRef = useRef<HTMLElement | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
   const attachBox = useCallback((el: HTMLElement | null) => {
     boxRef.current = el;
   }, []);
@@ -451,7 +455,7 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    const trimmed = chart.trim();
+    const trimmed = quoteMermaidLabels(chart.trim());
     if (!trimmed || deferRender) {
       setSvgHtml(null);
       return;
@@ -482,6 +486,9 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
     };
 
     renderChart();
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) renderChart();
+    });
 
     const shell = boxRef.current?.closest(".reading-shell") ?? document.documentElement;
     const classChanged = (mutation: MutationRecord) => {
@@ -495,7 +502,9 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
       return meaningful(mutation.oldValue) !== meaningful(mutation.target.getAttribute("class"));
     };
     const observer = new MutationObserver((mutations) => {
-      if (mutations.some(classChanged)) renderChart();
+      if (mutations.some((mutation) => mutation.attributeName === "style" || classChanged(mutation))) {
+        renderChart();
+      }
     });
     observer.observe(document.documentElement, {
       attributes: true,
@@ -505,7 +514,7 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
     if (shell !== document.documentElement) {
       observer.observe(shell, {
         attributes: true,
-        attributeFilter: ["class"],
+        attributeFilter: ["class", "style"],
         attributeOldValue: true,
       });
     }
@@ -515,6 +524,14 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
       observer.disconnect();
     };
   }, [chart, reactId, deferRender]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !svgHtml) return;
+    canvas.innerHTML = svgHtml;
+    const svg = canvas.querySelector("svg");
+    if (svg instanceof SVGSVGElement) fitMermaidLabels(svg);
+  }, [svgHtml]);
 
   if (!chart.trim()) return null;
 
@@ -554,7 +571,7 @@ function MermaidDiagram({ chart, deferRender = false }: MermaidDiagramProps) {
         aria-label="放大查看流程图"
         onClick={() => setExpanded(true)}
       >
-        <div className="mermaid-diagram__canvas" dangerouslySetInnerHTML={{ __html: svgHtml }} />
+        <div ref={canvasRef} className="mermaid-diagram__canvas" />
         <span className="mermaid-diagram__hint">点按放大</span>
       </button>
       {expanded &&

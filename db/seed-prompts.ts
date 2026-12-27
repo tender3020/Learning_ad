@@ -148,6 +148,7 @@ const COMMON_COMPONENTS: ComponentSeed[] = [
 - 第一行必须是 flowchart TD、graph LR、sequenceDiagram 或 xychart-beta
 - 函数图像和分布用 xychart-beta，写出坐标轴名称和若干关键点
 - 含括号、冒号、斜杠的节点文字必须用双引号包裹，如 A["勾股定理"]
+- 节点文字写短，一般不超过 12 个字；代码、公式和完整句子写在正文里。一句说不完就拆成两个节点
 - 不要使用 HTML 标签`,
   },
   {

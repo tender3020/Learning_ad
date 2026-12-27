@@ -76,6 +76,8 @@ describe("Prompt 种子", () => {
     expect(content).toContain("{{bookCraft}}");
     expect(content).toContain("今日小结");
     expect(content).toContain("【准确性");
+    expect(content).toContain("第 1 天");
+    expect(content).toContain("节点文字写短");
     expect(content).not.toContain("必写");
     const plan = contentParts(trackPlanTypeKey(track), "outline").join("\n\n");
     expect(plan).toContain("{{orderOptions}}");
@@ -93,6 +95,8 @@ describe("Prompt 种子", () => {
     expect(content).toContain("今日小结");
     expect(content).toContain("【准确性");
     expect(content).toContain("xychart-beta");
+    expect(content).toContain("第 1 天");
+    expect(content).toContain("节点文字写短");
     expect(content).not.toContain("必写");
     const plan = contentParts(fieldPlanTypeKey(field), "outline").join("\n\n");
     expect(plan).toContain("{{orderOptions}}");
