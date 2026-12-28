@@ -1,6 +1,9 @@
 import {
-  ROMAN_FONT,
+  CJK_UNICODE_RANGE,
+  LATIN_FONT_FAMILY,
+  readingFontFaceCss,
   getReadingFont,
+  restrictFontCssToCjk,
   type ReadingFontId,
 } from "./catalog";
 
@@ -58,7 +61,7 @@ async function fetchFontBuffer(urls: readonly string[]): Promise<ArrayBuffer> {
   throw lastError instanceof Error ? lastError : new Error("字体下载失败");
 }
 
-function injectStylesheet(href: string): Promise<void> {
+function injectLinkedStylesheet(href: string): Promise<void> {
   const existing = document.querySelector<HTMLLinkElement>(`link[data-yizhi-font="${href}"]`);
   if (existing) {
     return existing.dataset.loaded === "1"
@@ -83,10 +86,39 @@ function injectStylesheet(href: string): Promise<void> {
   });
 }
 
+async function injectStylesheet(href: string): Promise<void> {
+  const existing = document.querySelector<HTMLStyleElement>(`style[data-yizhi-font="${href}"]`);
+  if (existing) return;
+  try {
+    const res = await fetch(href);
+    if (!res.ok) throw new Error("字体样式加载失败");
+    const css = restrictFontCssToCjk(await res.text(), href);
+    const style = document.createElement("style");
+    style.dataset.yizhiFont = href;
+    style.textContent = css;
+    document.head.appendChild(style);
+  } catch {
+    await injectLinkedStylesheet(href);
+  }
+}
+
 async function registerFace(family: string, urls: readonly string[]) {
   const buffer = await fetchFontBuffer(urls);
-  const face = new FontFace(family, buffer, { display: "swap", weight: "400" });
+  const face = new FontFace(family, buffer, {
+    display: "swap",
+    weight: "400",
+    unicodeRange: CJK_UNICODE_RANGE,
+  });
   document.fonts.add(await face.load());
+}
+
+export function installReadingFontFaces() {
+  if (typeof document === "undefined") return;
+  if (document.getElementById("yizhi-reading-font-faces")) return;
+  const style = document.createElement("style");
+  style.id = "yizhi-reading-font-faces";
+  style.textContent = readingFontFaceCss();
+  document.head.appendChild(style);
 }
 
 async function once(key: string, run: () => Promise<void>) {
@@ -105,14 +137,12 @@ async function once(key: string, run: () => Promise<void>) {
 }
 
 async function ensureRoman() {
-  if (hasAnyLocalFont(ROMAN_FONT.systemFamilies, "AgWw12mmlli")) {
-    loaded.add("roman");
-    return;
-  }
-  await once("roman", () => registerFace(ROMAN_FONT.family, ROMAN_FONT.urls));
+  installReadingFontFaces();
+  await document.fonts.load(`16px "${LATIN_FONT_FAMILY}"`, "AgWw12mmlli");
 }
 
 export async function ensureReadingFont(id: ReadingFontId) {
+  installReadingFontFaces();
   if (id === "system") return;
   const spec = getReadingFont(id);
   if (spec.useRoman) await ensureRoman();
